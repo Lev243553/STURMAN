@@ -1,0 +1,1972 @@
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    useState
+} from 'react';
+
+import {
+    Activity,
+    ArrowUp,
+    Check,
+    Copy,
+    Download,
+    FileCode2,
+    FolderGit2,
+    Image as ImageIcon,
+    Menu,
+    MessageSquare,
+    Moon,
+    Plus,
+    Search,
+    Settings2,
+    Sparkles,
+    Sun,
+    Trash2,
+    X,
+    Zap,
+    Puzzle,
+    Github,
+    ChevronRight,
+    RefreshCw,
+    Save,
+    ExternalLink,
+    StopCircle
+} from 'lucide-react';
+
+
+type Msg = {
+    role: 'user' | 'assistant';
+    content: string;
+    id: string;
+    time: number;
+};
+
+type Chat = {
+    id: string;
+    title: string;
+    messages: Msg[];
+    updated: number;
+};
+
+
+const API = (
+    import.meta.env.VITE_API_URL || ''
+).replace(/\/$/, '');
+
+const STORE = 'terra.chats.v3';
+
+const makeId = () =>
+    `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+
+async function api(
+    path: string,
+    init: RequestInit = {}
+) {
+    const response = await fetch(`${API}${path}`, {
+        ...init,
+        headers: {
+            'Content-Type': 'application/json',
+            ...(init.headers || {})
+        }
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+        throw new Error(
+            data.detail ||
+            data.message ||
+            `Ошибка сервера: ${response.status}`
+        );
+    }
+
+    return data;
+}
+
+
+// ======================================================
+// TEXT HELPERS
+// ======================================================
+
+function normalizeText(text: string): string {
+    return text
+        .replace(/\r\n/g, '\n')
+        .replace(/([.!?…])(?=[А-ЯЁA-Z])/g, '$1 ')
+        .replace(/[ \t]+([,.;!?])/g, '$1');
+}
+
+
+// ======================================================
+// MAIN APP
+// ======================================================
+
+export default function App() {
+
+    // --------------------------------------------------
+    // CHATS
+    // --------------------------------------------------
+
+    const [chats, setChats] = useState<Chat[]>(() => {
+        try {
+            return JSON.parse(
+                localStorage.getItem(STORE) || '[]'
+            );
+        } catch {
+            return [];
+        }
+    });
+
+    const [activeId, setActiveId] = useState(() => {
+        try {
+            return (
+                JSON.parse(
+                    localStorage.getItem(STORE) || '[]'
+                )[0]?.id || ''
+            );
+        } catch {
+            return '';
+        }
+    });
+
+
+    // --------------------------------------------------
+    // INTERFACE
+    // --------------------------------------------------
+
+    const [input, setInput] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [sidebar, setSidebar] = useState(false);
+    const [search, setSearch] = useState('');
+    const [dark, setDark] = useState(true);
+    const [temperature, setTemperature] = useState(0.7);
+    const [copied, setCopied] = useState('');
+    const [notice, setNotice] = useState('');
+
+
+    // --------------------------------------------------
+    // PAGES
+    // --------------------------------------------------
+
+    const [page, setPage] = useState<
+        'chat' | 'images' | 'plugins' | 'settings'
+    >('chat');
+
+
+    // --------------------------------------------------
+    // GITHUB
+    // --------------------------------------------------
+
+    const [ghRepo, setGhRepo] = useState('');
+    const [ghToken, setGhToken] = useState('');
+    const [ghConnected, setGhConnected] = useState(false);
+    const [ghBusy, setGhBusy] = useState(false);
+    const [ghItems, setGhItems] = useState<any[]>([]);
+    const [ghPath, setGhPath] = useState('');
+    const [ghFile, setGhFile] = useState('');
+    const [ghContent, setGhContent] = useState('');
+    const [ghCommit, setGhCommit] = useState(
+        'Update via Shturman'
+    );
+
+
+    // --------------------------------------------------
+    // IMAGE GENERATION
+    // --------------------------------------------------
+
+    const [prompt, setPrompt] = useState('');
+    const [ratio, setRatio] = useState('1:1');
+    const [imageBusy, setImageBusy] = useState(false);
+    const [images, setImages] = useState<string[]>([]);
+
+
+    // --------------------------------------------------
+    // REFERENCES
+    // --------------------------------------------------
+
+    const endRef = useRef<HTMLDivElement>(null);
+
+    const inputRef = useRef<HTMLTextAreaElement>(null);
+
+    const abortRef = useRef<AbortController | null>(null);
+
+
+    // --------------------------------------------------
+    // ACTIVE CHAT
+    // --------------------------------------------------
+
+    const active = chats.find(
+        chat => chat.id === activeId
+    );
+
+    const messages = active?.messages || [];
+
+
+    // --------------------------------------------------
+    // EFFECTS
+    // --------------------------------------------------
+
+    useEffect(() => {
+        localStorage.setItem(
+            STORE,
+            JSON.stringify(chats)
+        );
+    }, [chats]);
+
+
+    useEffect(() => {
+        endRef.current?.scrollIntoView({
+            behavior: 'smooth'
+        });
+    }, [messages]);
+
+
+    useEffect(() => {
+        document.documentElement.dataset.theme =
+            dark ? 'dark' : 'light';
+    }, [dark]);
+
+
+    useEffect(() => {
+        api('/api/github/config')
+            .then(result => {
+                setGhConnected(result.connected);
+                setGhRepo(result.repo || '');
+            })
+            .catch(() => {});
+    }, []);
+
+
+    useEffect(() => {
+        return () => {
+            abortRef.current?.abort();
+        };
+    }, []);
+
+
+    // --------------------------------------------------
+    // CHAT HELPERS
+    // --------------------------------------------------
+
+    function updateChat(
+        id: string,
+        callback: (chat: Chat) => Chat
+    ) {
+        setChats(previous =>
+            previous.map(chat =>
+                chat.id === id
+                    ? callback(chat)
+                    : chat
+            )
+        );
+    }
+
+
+    function newChat() {
+        const chat: Chat = {
+            id: makeId(),
+            title: 'Новый диалог',
+            messages: [],
+            updated: Date.now()
+        };
+
+        setChats(previous => [
+            chat,
+            ...previous
+        ]);
+
+        setActiveId(chat.id);
+        setPage('chat');
+        setSidebar(false);
+        setInput('');
+    }
+
+
+    function removeChat(id: string) {
+        setChats(previous =>
+            previous.filter(chat => chat.id !== id)
+        );
+
+        if (activeId === id) {
+            const next = chats.find(
+                chat => chat.id !== id
+            );
+
+            setActiveId(next?.id || '');
+        }
+    }
+
+
+    // --------------------------------------------------
+    // SEND MESSAGE
+    // --------------------------------------------------
+
+    async function send(text = input) {
+
+        const clean = text.trim();
+
+        if (!clean || busy) {
+            return;
+        }
+
+        let chat = active;
+
+        if (!chat) {
+            chat = {
+                id: makeId(),
+                title: clean.slice(0, 38),
+                messages: [],
+                updated: Date.now()
+            };
+
+            setChats(previous => [
+                chat!,
+                ...previous
+            ]);
+
+            setActiveId(chat.id);
+        }
+
+        const chatId = chat.id;
+
+        const userMessage: Msg = {
+            role: 'user',
+            content: clean,
+            id: makeId(),
+            time: Date.now()
+        };
+
+        const assistantMessage: Msg = {
+            role: 'assistant',
+            content: '',
+            id: makeId(),
+            time: Date.now()
+        };
+
+        const history = [
+            ...chat.messages,
+            userMessage
+        ];
+
+        updateChat(chatId, current => ({
+            ...current,
+
+            title: current.messages.length
+                ? current.title
+                : clean.slice(0, 38),
+
+            messages: [
+                ...history,
+                assistantMessage
+            ],
+
+            updated: Date.now()
+        }));
+
+        setInput('');
+        setBusy(true);
+
+        const controller = new AbortController();
+
+        abortRef.current = controller;
+
+        let received = '';
+
+        function append(delta: string) {
+            received = normalizeText(
+                received + delta
+            );
+
+            updateChat(chatId, current => ({
+                ...current,
+
+                messages: current.messages.map(message =>
+                    message.id === assistantMessage.id
+                        ? {
+                            ...message,
+                            content: received
+                        }
+                        : message
+                ),
+
+                updated: Date.now()
+            }));
+        }
+
+
+        try {
+
+            const response = await fetch(
+                `${API}/api/chat`,
+                {
+                    method: 'POST',
+
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+
+                    signal: controller.signal,
+
+                    body: JSON.stringify({
+                        messages: history.map(
+                            ({ role, content }) => ({
+                                role,
+                                content
+                            })
+                        ),
+
+                        stream: true,
+                        temperature
+                    })
+                }
+            );
+
+
+            if (!response.ok) {
+                const error = await response
+                    .json()
+                    .catch(() => ({}));
+
+                throw new Error(
+                    error.detail ||
+                    error.message ||
+                    `HTTP ${response.status}`
+                );
+            }
+
+
+            if (!response.body) {
+                throw new Error(
+                    'Сервер не открыл поток ответа.'
+                );
+            }
+
+
+            const reader = response.body.getReader();
+
+            const decoder = new TextDecoder();
+
+            let buffer = '';
+
+
+            function processEvent(event: string) {
+
+                const lines = event.split(/\r?\n/);
+
+                for (const line of lines) {
+
+                    if (!line.startsWith('data:')) {
+                        continue;
+                    }
+
+                    const raw = line.slice(5).trim();
+
+                    if (!raw || raw === '[DONE]') {
+                        continue;
+                    }
+
+                    let data: any;
+
+                    try {
+                        data = JSON.parse(raw);
+                    } catch {
+                        continue;
+                    }
+
+                    if (data.error) {
+                        throw new Error(data.error);
+                    }
+
+                    if (data.delta) {
+                        append(data.delta);
+                    }
+                }
+            }
+
+
+            while (true) {
+
+                const {
+                    value,
+                    done
+                } = await reader.read();
+
+                if (done) {
+                    break;
+                }
+
+                buffer += decoder.decode(
+                    value,
+                    { stream: true }
+                );
+
+                const events = buffer.split(
+                    /\r?\n\r?\n/
+                );
+
+                buffer = events.pop() || '';
+
+                for (const event of events) {
+                    processEvent(event);
+                }
+            }
+
+
+            buffer += decoder.decode();
+
+            if (buffer.trim()) {
+                processEvent(buffer);
+            }
+
+
+            if (!received.trim()) {
+                throw new Error(
+                    'Получен пустой ответ. Проверьте модель и API-ключ.'
+                );
+            }
+
+        } catch (error) {
+
+            const message = error instanceof Error
+                ? error.message
+                : 'Неизвестная ошибка';
+
+            if (
+                message !== 'The operation was aborted.' &&
+                message !== 'AbortError'
+            ) {
+                updateChat(chatId, current => ({
+                    ...current,
+
+                    messages: current.messages.map(item =>
+                        item.id === assistantMessage.id
+                            ? {
+                                ...item,
+
+                                content: item.content
+                                    ? `${item.content}\n\n⚠️ ${message}`
+                                    : `⚠️ ${message}`
+                            }
+                            : item
+                    )
+                }));
+            }
+
+        } finally {
+
+            setBusy(false);
+
+            abortRef.current = null;
+
+            inputRef.current?.focus();
+        }
+    }
+
+
+    function stop() {
+        abortRef.current?.abort();
+        setBusy(false);
+    }
+
+
+    // --------------------------------------------------
+    // COPY
+    // --------------------------------------------------
+
+    async function copy(
+        text: string,
+        id: string
+    ) {
+        try {
+
+            await navigator.clipboard.writeText(text);
+
+            setCopied(id);
+
+            setTimeout(() => {
+                setCopied('');
+            }, 1400);
+
+        } catch {
+            setNotice('Не удалось скопировать текст.');
+        }
+    }
+
+
+    // --------------------------------------------------
+    // EXPORT
+    // --------------------------------------------------
+
+    function exportChat() {
+
+        if (!active) {
+            return;
+        }
+
+        const content =
+            `# ${active.title}\n\n` +
+            active.messages.map(message =>
+                `**${message.role === 'user' ? 'Вы' : 'Штурман'}**\n\n${message.content}`
+            ).join('\n\n---\n\n');
+
+        const blob = new Blob(
+            [content],
+            { type: 'text/markdown' }
+        );
+
+        const url = URL.createObjectURL(blob);
+
+        const link = document.createElement('a');
+
+        link.href = url;
+        link.download = 'shturman-chat.md';
+
+        link.click();
+
+        URL.revokeObjectURL(url);
+    }
+
+
+    // --------------------------------------------------
+    // GITHUB
+    // --------------------------------------------------
+
+    async function connectGithub() {
+
+        setGhBusy(true);
+
+        try {
+
+            const result = await api(
+                '/api/github/config',
+                {
+                    method: 'POST',
+
+                    body: JSON.stringify({
+                        token: ghToken,
+                        repo: ghRepo
+                    })
+                }
+            );
+
+            setGhConnected(true);
+
+            setGhRepo(result.repo);
+
+            setGhToken('');
+
+            setNotice(
+                `GitHub подключён: ${result.repo}`
+            );
+
+            loadTree('');
+
+        } catch (error) {
+
+            setNotice(
+                error instanceof Error
+                    ? error.message
+                    : 'Не удалось подключить GitHub.'
+            );
+
+        } finally {
+            setGhBusy(false);
+        }
+    }
+
+
+    async function loadTree(path = '') {
+
+        setGhBusy(true);
+
+        try {
+
+            const result = await api(
+                `/api/github/tree?path=${encodeURIComponent(path)}`
+            );
+
+            setGhItems(result.items || []);
+
+            setGhPath(path);
+
+        } catch (error) {
+
+            setNotice(
+                error instanceof Error
+                    ? error.message
+                    : 'Ошибка GitHub.'
+            );
+
+        } finally {
+            setGhBusy(false);
+        }
+    }
+
+
+    async function openGithubFile(path: string) {
+
+        try {
+
+            const result = await api(
+                `/api/github/file?path=${encodeURIComponent(path)}`
+            );
+
+            setGhFile(path);
+
+            setGhContent(result.content);
+
+        } catch (error) {
+
+            setNotice(
+                error instanceof Error
+                    ? error.message
+                    : 'Не удалось открыть файл.'
+            );
+        }
+    }
+
+
+    async function saveGithubFile() {
+
+        setGhBusy(true);
+
+        try {
+
+            const result = await api(
+                '/api/github/file',
+                {
+                    method: 'PUT',
+
+                    body: JSON.stringify({
+                        path: ghFile,
+                        content: ghContent,
+                        message: ghCommit
+                    })
+                }
+            );
+
+            setNotice(
+                `Изменения сохранены: ${ghFile}`
+            );
+
+            if (result.commit) {
+                window.open(
+                    result.commit,
+                    '_blank',
+                    'noopener'
+                );
+            }
+
+        } catch (error) {
+
+            setNotice(
+                error instanceof Error
+                    ? error.message
+                    : 'Ошибка сохранения.'
+            );
+
+        } finally {
+            setGhBusy(false);
+        }
+    }
+
+
+    async function disconnectGithub() {
+
+        try {
+
+            await api(
+                '/api/github/config',
+                { method: 'DELETE' }
+            );
+
+            setGhConnected(false);
+            setGhItems([]);
+            setGhFile('');
+            setGhContent('');
+
+            setNotice('GitHub отключён.');
+
+        } catch (error) {
+
+            setNotice(
+                error instanceof Error
+                    ? error.message
+                    : 'Ошибка отключения.'
+            );
+        }
+    }
+
+
+    // --------------------------------------------------
+    // IMAGE GENERATION
+    // --------------------------------------------------
+
+    async function generate() {
+
+        if (!prompt.trim() || imageBusy) {
+            return;
+        }
+
+        setImageBusy(true);
+
+        try {
+
+            const result = await api(
+                '/api/images/generate',
+                {
+                    method: 'POST',
+
+                    body: JSON.stringify({
+                        prompt,
+                        aspect_ratio: ratio
+                    })
+                }
+            );
+
+            if (result.images?.length) {
+
+                setImages(previous => [
+                    ...result.images,
+                    ...previous
+                ]);
+
+            } else {
+
+                setNotice(
+                    'Генератор не вернул изображение.'
+                );
+            }
+
+        } catch (error) {
+
+            setNotice(
+                error instanceof Error
+                    ? error.message
+                    : 'Ошибка генерации.'
+            );
+
+        } finally {
+            setImageBusy(false);
+        }
+    }
+
+
+    // --------------------------------------------------
+    // SEARCH
+    // --------------------------------------------------
+
+    const filtered = useMemo(() => {
+
+        const query = search.toLowerCase();
+
+        return chats.filter(chat =>
+            chat.title.toLowerCase().includes(query)
+        );
+
+    }, [chats, search]);
+
+
+    const suggestions = [
+        'Помоги создать красивый сайт',
+        'Объясни сложную тему простыми словами',
+        'Напиши Python-скрипт',
+        'Придумай идею проекта'
+    ];
+
+
+    // ==================================================
+    // RENDER
+    // ==================================================
+
+    return (
+
+        <div className="app-shell">
+
+            {/* SIDEBAR */}
+
+            <aside className={`sidebar ${sidebar ? 'open' : ''}`}>
+
+                <div className="brand">
+
+                    <div className="brand-mark">
+                        <Sparkles size={19} />
+                    </div>
+
+                    <span>Штурман</span>
+
+                    <button
+                        className="icon-btn close-sidebar"
+                        onClick={() => setSidebar(false)}
+                    >
+                        <X size={17} />
+                    </button>
+
+                </div>
+
+
+                <button
+                    className="new-chat"
+                    onClick={newChat}
+                >
+                    <Plus size={17} />
+                    Новый диалог
+                </button>
+
+
+                <nav className="main-nav">
+
+                    <button
+                        className={page === 'chat' ? 'active' : ''}
+                        onClick={() => setPage('chat')}
+                    >
+                        <MessageSquare />
+                        Чат
+                    </button>
+
+                    <button
+                        className={page === 'images' ? 'active' : ''}
+                        onClick={() => setPage('images')}
+                    >
+                        <ImageIcon />
+                        Генерация изображений
+                        <span className="nav-tag">AI</span>
+                    </button>
+
+                    <button
+                        className={page === 'plugins' ? 'active' : ''}
+                        onClick={() => setPage('plugins')}
+                    >
+                        <Puzzle />
+                        Плагины
+                    </button>
+
+                </nav>
+
+
+                <label className="search-box">
+
+                    <Search size={15} />
+
+                    <input
+                        value={search}
+                        onChange={event => setSearch(event.target.value)}
+                        placeholder="Поиск по чатам"
+                    />
+
+                </label>
+
+
+                <div className="side-label">
+                    ИСТОРИЯ
+                </div>
+
+
+                <div className="chat-list">
+
+                    {filtered.map(chat => (
+
+                        <div
+                            className={`history-row ${chat.id === activeId ? 'selected' : ''}`}
+                            key={chat.id}
+                        >
+
+                            <button
+                                className="history-item"
+                                onClick={() => {
+                                    setActiveId(chat.id);
+                                    setPage('chat');
+                                    setSidebar(false);
+                                }}
+                            >
+                                <MessageSquare size={14} />
+
+                                <span>
+                                    {chat.title}
+                                </span>
+                            </button>
+
+
+                            <button
+                                className="delete-chat"
+                                onClick={() => removeChat(chat.id)}
+                                title="Удалить"
+                            >
+                                <Trash2 size={13} />
+                            </button>
+
+                        </div>
+
+                    ))}
+
+                </div>
+
+
+                <div className="side-tools">
+
+                    <button onClick={() => setPage('settings')}>
+                        <Settings2 size={16} />
+                        Настройки
+                    </button>
+
+                    <button onClick={() => setDark(value => !value)}>
+                        {dark
+                            ? <Sun size={16} />
+                            : <Moon size={16} />
+                        }
+
+                        {dark ? 'Светлая тема' : 'Тёмная тема'}
+                    </button>
+
+                </div>
+
+
+                <div className="side-bottom">
+
+                    <div className="avatar">
+                        Ш
+                    </div>
+
+                    <div>
+                        <b>Штурман</b>
+                        <small>ИИ-помощник</small>
+                    </div>
+
+                    <span className="online-dot" />
+
+                </div>
+
+            </aside>
+
+
+            {sidebar && (
+                <button
+                    className="scrim"
+                    onClick={() => setSidebar(false)}
+                />
+            )}
+
+
+            {/* MAIN */}
+
+            <main className="main">
+
+
+                {/* TOPBAR */}
+
+                <header className="topbar">
+
+                    <button
+                        className="icon-btn menu-btn"
+                        onClick={() => setSidebar(!sidebar)}
+                    >
+                        <Menu size={20} />
+                    </button>
+
+
+                    <div className="model-pill">
+                        <span className="status-dot" />
+                        Штурман AI
+                    </div>
+
+
+                    <div className="top-actions">
+
+                        <div className="connection">
+                            <Activity size={14} />
+                            Система активна
+                        </div>
+
+
+                        {page === 'chat' && active && (
+                            <button
+                                className="icon-btn"
+                                title="Экспорт диалога"
+                                onClick={exportChat}
+                            >
+                                <Download size={17} />
+                            </button>
+                        )}
+
+
+                        <button
+                            className="icon-btn"
+                            onClick={() => setPage('settings')}
+                            title="Настройки"
+                        >
+                            <Settings2 size={18} />
+                        </button>
+
+                    </div>
+
+                </header>
+
+
+                {/* CHAT */}
+
+                {page === 'chat' && (
+
+                    <>
+
+                        <section
+                            className={`conversation ${messages.length ? 'has-messages' : ''}`}
+                        >
+
+                            {!messages.length ? (
+
+                                <div className="welcome">
+
+                                    <div className="orb">
+
+                                        <div className="orb-core">
+
+                                            <div className="crystal">
+
+                                                <div className="crystal-face crystal-face-one" />
+
+                                                <div className="crystal-face crystal-face-two" />
+
+                                                <div className="crystal-face crystal-face-three" />
+
+                                                <div className="crystal-light" />
+
+                                            </div>
+
+                                        </div>
+
+                                    </div>
+
+
+                                    <div className="eyebrow">
+                                        ВАШ ИНТЕЛЛЕКТУАЛЬНЫЙ ПОМОЩНИК
+                                    </div>
+
+
+                                    <h1>
+                                        Привет, я <span>Штурман.</span>
+                                        <br />
+                                        Чем займёмся?
+                                    </h1>
+
+
+                                    <p>
+                                        Помогаю думать, создавать,
+                                        программировать и находить ответы.
+                                        Просто расскажите, что вам нужно.
+                                    </p>
+
+
+                                    <div className="suggestions">
+
+                                        {suggestions.map((suggestion, index) => (
+
+                                            <button
+                                                key={suggestion}
+                                                onClick={() => send(suggestion)}
+                                            >
+
+                                                <span className="suggestion-icon">
+
+                                                    {index === 0
+                                                        ? <Zap size={16} />
+                                                        : index === 1
+                                                            ? <Sparkles size={16} />
+                                                            : index === 2
+                                                                ? <FileCode2 size={16} />
+                                                                : <ImageIcon size={16} />
+                                                    }
+
+                                                </span>
+
+
+                                                <span className="suggestion-text">
+                                                    {suggestion}
+                                                </span>
+
+
+                                                <span className="suggestion-arrow">
+                                                    ↗
+                                                </span>
+
+                                            </button>
+
+                                        ))}
+
+                                    </div>
+
+                                </div>
+
+                            ) : (
+
+                                <div className="messages">
+
+                                    {messages.map(message => (
+
+                                        <article
+                                            className={`message ${message.role}`}
+                                            key={message.id}
+                                        >
+
+                                            {message.role === 'assistant' && (
+
+                                                <div className="message-avatar">
+                                                    <Sparkles size={15} />
+                                                </div>
+
+                                            )}
+
+
+                                            <div className="message-content">
+
+                                                <div className="message-role">
+                                                    {message.role === 'user'
+                                                        ? 'ВЫ'
+                                                        : 'ШТУРМАН'
+                                                    }
+                                                </div>
+
+
+                                                <div className="message-text">
+
+                                                    {message.content
+                                                        ? message.content
+                                                        : (
+                                                            busy &&
+                                                            message.id === messages[messages.length - 1]?.id
+                                                        )
+                                                            ? (
+                                                                <span className="typing">
+                                                                    <i />
+                                                                    <i />
+                                                                    <i />
+                                                                </span>
+                                                            )
+                                                            : ''
+                                                    }
+
+                                                </div>
+
+
+                                                {message.role === 'assistant' &&
+                                                    message.content && (
+
+                                                        <div className="message-actions">
+
+                                                            <button
+                                                                onClick={() => copy(
+                                                                    message.content,
+                                                                    message.id
+                                                                )}
+                                                            >
+
+                                                                {copied === message.id
+                                                                    ? <Check size={13} />
+                                                                    : <Copy size={13} />
+                                                                }
+
+                                                                {copied === message.id
+                                                                    ? 'Скопировано'
+                                                                    : 'Копировать'
+                                                                }
+
+                                                            </button>
+
+                                                        </div>
+
+                                                    )}
+
+                                            </div>
+
+                                        </article>
+
+                                    ))}
+
+
+                                    <div ref={endRef} />
+
+                                </div>
+
+                            )}
+
+                        </section>
+
+
+                        {/* INPUT */}
+
+                        <footer className="composer-wrap">
+
+                            <div className="composer">
+
+                                <textarea
+                                    ref={inputRef}
+                                    rows={1}
+                                    value={input}
+                                    placeholder="Напишите сообщение Штурману..."
+
+                                    onChange={event => {
+
+                                        setInput(event.target.value);
+
+                                        event.target.style.height = 'auto';
+
+                                        event.target.style.height =
+                                            `${Math.min(event.target.scrollHeight, 160)}px`;
+                                    }}
+
+                                    onKeyDown={event => {
+
+                                        if (
+                                            event.key === 'Enter' &&
+                                            !event.shiftKey
+                                        ) {
+                                            event.preventDefault();
+                                            send();
+                                        }
+
+                                    }}
+                                />
+
+
+                                <div className="composer-bottom">
+
+                                    <div className="composer-hints">
+
+                                        <span>
+                                            <span className="tiny-dot" />
+                                            Штурман онлайн
+                                        </span>
+
+                                        <span>
+                                            Shift + Enter — новая строка
+                                        </span>
+
+                                    </div>
+
+
+                                    {busy ? (
+
+                                        <button
+                                            className="stop-btn"
+                                            onClick={stop}
+                                        >
+                                            <StopCircle size={16} />
+                                            Стоп
+                                        </button>
+
+                                    ) : (
+
+                                        <button
+                                            className="send-btn"
+                                            disabled={!input.trim()}
+                                            onClick={() => send()}
+                                        >
+                                            <ArrowUp size={19} />
+                                        </button>
+
+                                    )}
+
+                                </div>
+
+                            </div>
+
+
+                            <div className="disclaimer">
+                                Штурман может ошибаться. Проверяйте важную информацию.
+                            </div>
+
+                        </footer>
+
+                    </>
+
+                )}
+
+
+                {/* IMAGE GENERATION */}
+
+                {page === 'images' && (
+
+                    <section className="workspace">
+
+                        <div className="workspace-heading">
+
+                            <div className="workspace-icon">
+                                <ImageIcon />
+                            </div>
+
+                            <div>
+                                <div className="eyebrow">
+                                    ТВОРЧЕСКАЯ СТУДИЯ
+                                </div>
+
+                                <h1>
+                                    Генерация <span>изображений</span>
+                                </h1>
+
+                                <p>
+                                    Создавайте изображения через Clodex Image API.
+                                </p>
+                            </div>
+
+                        </div>
+
+
+                        <div className="glass-card generator-card">
+
+                            <label>
+                                Опишите изображение
+
+                                <textarea
+                                    className="prompt-box"
+                                    value={prompt}
+                                    onChange={event => setPrompt(event.target.value)}
+                                    placeholder="Например: футуристический город на Марсе, фиолетовый закат, кинематографичный свет..."
+                                    maxLength={2000}
+                                />
+
+                            </label>
+
+
+                            <div className="generator-controls">
+
+                                <label>
+                                    Формат
+
+                                    <select
+                                        value={ratio}
+                                        onChange={event => setRatio(event.target.value)}
+                                    >
+                                        <option>1:1</option>
+                                        <option>16:9</option>
+                                        <option>9:16</option>
+                                        <option>4:3</option>
+                                        <option>3:2</option>
+                                        <option>2:3</option>
+                                    </select>
+
+                                </label>
+
+
+                                <button
+                                    className="primary-btn generate-btn"
+                                    disabled={!prompt.trim() || imageBusy}
+                                    onClick={generate}
+                                >
+
+                                    {imageBusy
+                                        ? <RefreshCw className="spin" size={17} />
+                                        : <Sparkles size={17} />
+                                    }
+
+                                    {imageBusy
+                                        ? 'Создаём...'
+                                        : 'Сгенерировать'
+                                    }
+
+                                </button>
+
+                            </div>
+
+
+                            <small className="muted-note">
+                                Генерация через Clodex · PNG · до 4K.
+                            </small>
+
+                        </div>
+
+
+                        <div className="section-title">
+                            Ваши изображения
+                        </div>
+
+
+                        <div className="image-results">
+
+                            {images.map((src, index) => (
+
+                                <a
+                                    key={index}
+                                    href={src}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+
+                                    <img
+                                        src={src}
+                                        alt={`Shturman generation ${index + 1}`}
+                                    />
+
+                                    <span>
+                                        <ExternalLink size={14} />
+                                        Открыть оригинал
+                                    </span>
+
+                                </a>
+
+                            ))}
+
+
+                            {!images.length && (
+
+                                <div className="empty-state">
+
+                                    <ImageIcon size={30} />
+
+                                    <b>
+                                        Здесь появятся ваши изображения
+                                    </b>
+
+                                    <span>
+                                        Введите описание и нажмите «Сгенерировать».
+                                    </span>
+
+                                </div>
+
+                            )}
+
+                        </div>
+
+                    </section>
+
+                )}
+
+
+                {/* PLUGINS */}
+
+                {page === 'plugins' && (
+
+                    <section className="workspace">
+
+                        <div className="workspace-heading">
+
+                            <div className="workspace-icon">
+                                <Puzzle />
+                            </div>
+
+                            <div>
+                                <div className="eyebrow">
+                                    РАСШИРЕНИЯ ШТУРМАНА
+                                </div>
+
+                                <h1>
+                                    Плагины
+                                </h1>
+
+                                <p>
+                                    Подключайте внешние сервисы и работайте с ними.
+                                </p>
+                            </div>
+
+                        </div>
+
+
+                        <div className="glass-card plugin-card">
+
+                            <div className="plugin-title">
+
+                                <div className="github-icon">
+                                    <Github />
+                                </div>
+
+                                <div>
+                                    <h2>GitHub</h2>
+
+                                    <p>
+                                        Просмотр файлов, чтение и отправка изменений.
+                                    </p>
+                                </div>
+
+                                <span
+                                    className={`connection-badge ${ghConnected ? 'connected' : ''}`}
+                                >
+                                    {ghConnected
+                                        ? 'Подключён'
+                                        : 'Не подключён'
+                                    }
+                                </span>
+
+                            </div>
+
+
+                            {!ghConnected ? (
+
+                                <div className="github-form">
+
+                                    <label>
+                                        Personal Access Token
+
+                                        <input
+                                            type="password"
+                                            value={ghToken}
+                                            onChange={event => setGhToken(event.target.value)}
+                                            placeholder="github_pat_…"
+                                            autoComplete="off"
+                                        />
+                                    </label>
+
+
+                                    <label>
+                                        Репозиторий
+
+                                        <input
+                                            value={ghRepo}
+                                            onChange={event => setGhRepo(event.target.value)}
+                                            placeholder="username/repository"
+                                        />
+                                    </label>
+
+
+                                    <button
+                                        className="primary-btn"
+                                        disabled={
+                                            ghBusy ||
+                                            !ghToken.trim() ||
+                                            !ghRepo.includes('/')
+                                        }
+                                        onClick={connectGithub}
+                                    >
+
+                                        {ghBusy
+                                            ? <RefreshCw className="spin" size={16} />
+                                            : <Github size={16} />
+                                        }
+
+                                        Подключить GitHub
+
+                                    </button>
+
+
+                                    <small className="muted-note">
+                                        Токен передаётся backend-серверу.
+                                        Используйте минимальные права Contents:
+                                        Read and write только для нужного репозитория.
+                                        Не вставляйте токен в чат.
+                                    </small>
+
+                                </div>
+
+                            ) : (
+
+                                <>
+
+                                    <div className="repo-toolbar">
+
+                                        <b>
+                                            <FolderGit2 size={16} />
+                                            {ghRepo}
+                                        </b>
+
+
+                                        <button
+                                            className="secondary-btn"
+                                            onClick={() => loadTree(ghPath)}
+                                        >
+                                            <RefreshCw size={14} />
+                                            Обновить
+                                        </button>
+
+
+                                        <button
+                                            className="secondary-btn danger-btn"
+                                            onClick={disconnectGithub}
+                                        >
+                                            Отключить
+                                        </button>
+
+                                    </div>
+
+
+                                    <div className="repo-browser">
+
+                                        <div className="repo-files">
+
+                                            <div className="repo-path">
+
+                                                <button onClick={() => loadTree('')}>
+                                                    Корень
+                                                </button>
+
+                                                {ghPath && ` / ${ghPath}`}
+
+                                            </div>
+
+
+                                            {ghItems.map((item: any) => (
+
+                                                <button
+                                                    className="repo-item"
+                                                    key={item.path}
+                                                    onClick={() =>
+                                                        item.type === 'dir'
+                                                            ? loadTree(item.path)
+                                                            : openGithubFile(item.path)
+                                                    }
+                                                >
+
+                                                    {item.type === 'dir'
+                                                        ? <FolderGit2 size={15} />
+                                                        : <FileCode2 size={15} />
+                                                    }
+
+                                                    {item.name}
+
+                                                    <ChevronRight size={13} />
+
+                                                </button>
+
+                                            ))}
+
+
+                                            {!ghItems.length && (
+
+                                                <small className="muted-note">
+                                                    Папка пуста или файлы не найдены.
+                                                </small>
+
+                                            )}
+
+                                        </div>
+
+
+                                        <div className="repo-editor">
+
+                                            {ghFile ? (
+
+                                                <>
+
+                                                    <div className="editor-title">
+
+                                                        <b>{ghFile}</b>
+
+                                                        <button
+                                                            className="icon-btn"
+                                                            onClick={() => setGhFile('')}
+                                                        >
+                                                            <X size={15} />
+                                                        </button>
+
+                                                    </div>
+
+
+                                                    <textarea
+                                                        className="code-editor"
+                                                        value={ghContent}
+                                                        onChange={event => setGhContent(event.target.value)}
+                                                        spellCheck={false}
+                                                    />
+
+
+                                                    <input
+                                                        className="commit-input"
+                                                        value={ghCommit}
+                                                        onChange={event => setGhCommit(event.target.value)}
+                                                        placeholder="Сообщение коммита"
+                                                    />
+
+
+                                                    <button
+                                                        className="primary-btn"
+                                                        disabled={ghBusy}
+                                                        onClick={saveGithubFile}
+                                                    >
+                                                        <Save size={15} />
+                                                        Сохранить и создать commit
+                                                    </button>
+
+                                                </>
+
+                                            ) : (
+
+                                                <div className="empty-state compact">
+
+                                                    <FileCode2 size={25} />
+
+                                                    <b>
+                                                        Выберите файл
+                                                    </b>
+
+                                                    <span>
+                                                        Содержимое файла появится здесь.
+                                                    </span>
+
+                                                </div>
+
+                                            )}
+
+                                        </div>
+
+                                    </div>
+
+                                </>
+
+                            )}
+
+                        </div>
+
+                    </section>
+
+                )}
+
+
+                {/* SETTINGS */}
+
+                {page === 'settings' && (
+
+                    <section className="workspace">
+
+                        <div className="workspace-heading">
+
+                            <div className="workspace-icon">
+                                <Settings2 />
+                            </div>
+
+                            <div>
+                                <div className="eyebrow">
+                                    ПЕРСОНАЛИЗАЦИЯ
+                                </div>
+
+                                <h1>
+                                    Настройки Штурмана
+                                </h1>
+
+                                <p>
+                                    Управляйте поведением и внешним видом приложения.
+                                </p>
+                            </div>
+
+                        </div>
+
+
+                        <div className="glass-card settings-card">
+
+                            <div className="setting-line">
+
+                                <div>
+                                    <b>Модель</b>
+
+                                    <small>
+                                        Модель, настроенная на backend
+                                    </small>
+                                </div>
+
+                                <span className="setting-value">
+                                    Штурман AI
+                                </span>
+
+                            </div>
+
+
+                            <div className="setting-line">
+
+                                <div>
+                                    <b>Температура</b>
+
+                                    <small>
+                                        Больше — креативнее, меньше — точнее
+                                    </small>
+                                </div>
+
+                                <strong>
+                                    {temperature.toFixed(1)}
+                                </strong>
+
+                            </div>
+
+
+                            <input
+                                className="range"
+                                type="range"
+                                min="0"
+                                max="2"
+                                step="0.1"
+                                value={temperature}
+                                onChange={event =>
+                                    setTemperature(Number(event.target.value))
+                                }
+                            />
+
+
+                            <div className="setting-line">
+
+                                <div>
+                                    <b>Оформление</b>
+
+                                    <small>
+                                        Переключить тему интерфейса
+                                    </small>
+                                </div>
+
+
+                                <button
+                                    className="secondary-btn"
+                                    onClick={() => setDark(value => !value)}
+                                >
+
+                                    {dark
+                                        ? <Sun size={15} />
+                                        : <Moon size={15} />
+                                    }
+
+                                    {dark
+                                        ? 'Светлая тема'
+                                        : 'Тёмная тема'
+                                    }
+
+                                </button>
+
+                            </div>
+
+
+                            <div className="setting-line">
+
+                                <div>
+                                    <b>GitHub</b>
+
+                                    <small>
+                                        {ghConnected
+                                            ? `Подключён: ${ghRepo}`
+                                            : 'Репозиторий не подключён'
+                                        }
+                                    </small>
+                                </div>
+
+
+                                <button
+                                    className="secondary-btn"
+                                    onClick={() => setPage('plugins')}
+                                >
+                                    Открыть плагины
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                    </section>
+
+                )}
+
+            </main>
+
+
+            {/* NOTIFICATIONS */}
+
+            {notice && (
+
+                <button
+                    className="toast"
+                    onClick={() => setNotice('')}
+                >
+
+                    {notice}
+
+                    <X size={14} />
+
+                </button>
+
+            )}
+
+        </div>
+
+    );
+}

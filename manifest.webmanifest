@@ -1,0 +1,38 @@
+{
+    "id": "/",
+    "name": "Штурман AI",
+    "short_name": "Штурман",
+    "description": "Твой персональный искусственный интеллект.",
+    "lang": "ru",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "portrait-primary",
+    "background_color": "#071426",
+    "theme_color": "#071426",
+    "categories": [
+        "productivity",
+        "utilities",
+        "education"
+    ],
+    "icons": [
+        {
+            "src": "/icons/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/icons/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/icons/icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

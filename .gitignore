@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+node_modules/
+dist/
+.DS_Store
+backend/.env
+backend/.terra_github.json
+__pycache__/
+*.pyc
