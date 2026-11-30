@@ -1404,7 +1404,7 @@ export default function App() {
                                 </h1>
 
                                 <p>
-                                    Создавайте изображения через Clodex Image API.
+                                    Создавайте изображения по текстовому описанию.
                                 </p>
                             </div>
 
@@ -1469,7 +1469,7 @@ export default function App() {
 
 
                             <small className="muted-note">
-                                Генерация через Clodex · PNG · до 4K.
+                                Изображения создаются с помощью встроенной модели генерации.
                             </small>
 
                         </div>
