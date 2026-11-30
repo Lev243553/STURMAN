@@ -1178,6 +1178,44 @@ export default function App() {
                 </header>
 
 
+                {/* HOME DASHBOARD */}
+                {page === 'home' && (
+                    <section className="workspace home-workspace">
+                        <div className="home-hero">
+                            <div>
+                                <div className="eyebrow">ВАШЕ ПРОСТРАНСТВО · ШТУРМАН AI</div>
+                                <h1>Всё начинается <span>с идеи.</span></h1>
+                                <p>Один помощник для мыслей, творчества, работы и новых проектов.</p>
+                                <div className="home-hero-actions">
+                                    <button className="primary-btn" onClick={newChat}><Plus size={16}/> Начать диалог</button>
+                                    <button className="secondary-btn" onClick={() => setPage('images')}><ImageIcon size={15}/> Создать изображение</button>
+                                </div>
+                            </div>
+                            <div className="home-orb"><div className="home-orb-inner"><Sparkles size={42}/></div></div>
+                        </div>
+                        <div className="dashboard-stats">
+                            <div className="stat-card"><MessageSquare/><b>{chats.length}</b><span>диалогов сохранено</span></div>
+                            <div className="stat-card"><BookOpen/><b>{notes.length}</b><span>личных заметок</span></div>
+                            <div className="stat-card"><ImageIcon/><b>{images.length}</b><span>созданных изображений</span></div>
+                            <div className="stat-card"><Activity/><b>AI</b><span>помощник готов</span></div>
+                        </div>
+                        <div className="dashboard-section-title"><div><div className="eyebrow">БЫСТРЫЙ ДОСТУП</div><h2>Что будем делать?</h2></div></div>
+                        <div className="feature-grid">
+                            <button className="feature-card" onClick={() => setPage('chat')}><span className="feature-icon"><MessageSquare/></span><b>Умный чат</b><small>Обсуждайте идеи, задавайте вопросы, пишите код.</small><ChevronRight/></button>
+                            <button className="feature-card" onClick={() => setPage('images')}><span className="feature-icon"><ImageIcon/></span><b>Арт-студия</b><small>Превращайте текстовые идеи в изображения.</small><ChevronRight/></button>
+                            <button className="feature-card" onClick={() => setPage('notes')}><span className="feature-icon"><BookOpen/></span><b>Мои заметки</b><small>Сохраняйте планы, мысли и важные фрагменты.</small><ChevronRight/></button>
+                            <button className="feature-card" onClick={() => setPage('tools')}><span className="feature-icon"><WandSparkles/></span><b>Инструменты</b><small>Голос, озвучка, шаблоны и таймер фокуса.</small><ChevronRight/></button>
+                            <button className="feature-card" onClick={() => setPage('plugins')}><span className="feature-icon"><Puzzle/></span><b>Интеграции</b><small>Подключайте GitHub и работайте с проектом.</small><ChevronRight/></button>
+                            <button className="feature-card" onClick={() => setPage('settings')}><span className="feature-icon"><Settings2/></span><b>Настройки</b><small>Настройте внешний вид и поведение помощника.</small><ChevronRight/></button>
+                        </div>
+                        <div className="dashboard-section-title"><div><div className="eyebrow">НЕДАВНЯЯ АКТИВНОСТЬ</div><h2>Последние диалоги</h2></div><button className="text-action" onClick={() => setPage('chat')}>Открыть чат <ChevronRight size={14}/></button></div>
+                        <div className="recent-list">
+                            {chats.slice(0,4).map(chat => <button key={chat.id} onClick={() => {setActiveId(chat.id);setPage('chat');}}><MessageSquare size={16}/><span><b>{chat.title}</b><small>{chat.messages.length} сообщений · {new Date(chat.updated).toLocaleDateString('ru-RU')}</small></span><ChevronRight size={15}/></button>)}
+                            {!chats.length && <div className="empty-state"><Sparkles/><b>Пока нет диалогов</b><span>Начните первый разговор — он появится здесь.</span></div>}
+                        </div>
+                    </section>
+                )}
+
                 {/* CHAT */}
 
                 {page === 'chat' && (
