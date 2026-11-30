@@ -31,7 +31,16 @@ import {
     RefreshCw,
     Save,
     ExternalLink,
-    StopCircle
+    StopCircle,
+    Home,
+    BookOpen,
+    Mic,
+    Volume2,
+    WandSparkles,
+    Clock3,
+    Keyboard,
+    Bookmark,
+    Play
 } from 'lucide-react';
 
 
@@ -149,9 +158,16 @@ export default function App() {
     // PAGES
     // --------------------------------------------------
 
-    const [page, setPage] = useState<
-        'chat' | 'images' | 'plugins' | 'settings'
-    >('chat');
+    const [page, setPage] = useState<'home' | 'chat' | 'images' | 'plugins' | 'settings' | 'notes' | 'tools'>('home');
+    const [notes, setNotes] = useState<{id:string;title:string;body:string;updated:number}[]>(() => { try { return JSON.parse(localStorage.getItem('shturman.notes.v1') || '[]'); } catch { return []; } });
+    const [noteTitle, setNoteTitle] = useState('');
+    const [noteBody, setNoteBody] = useState('');
+    const [activeNote, setActiveNote] = useState('');
+    const [listening, setListening] = useState(false);
+    const [speaking, setSpeaking] = useState(false);
+    const [focusMinutes, setFocusMinutes] = useState(25);
+    const [focusSeconds, setFocusSeconds] = useState(0);
+    const [focusRunning, setFocusRunning] = useState(false);
 
 
     // --------------------------------------------------
@@ -214,6 +230,24 @@ export default function App() {
         );
     }, [chats]);
 
+
+    useEffect(() => { localStorage.setItem('shturman.notes.v1', JSON.stringify(notes)); }, [notes]);
+    useEffect(() => { const saved = localStorage.getItem('shturman.theme'); if (saved) setDark(saved !== 'light'); }, []);
+    useEffect(() => { localStorage.setItem('shturman.theme', dark ? 'dark' : 'light'); }, [dark]);
+    useEffect(() => {
+        if (!focusRunning) return;
+        const timer = window.setInterval(() => {
+            setFocusSeconds(current => {
+                if (current > 0) return current - 1;
+                setFocusMinutes(minutes => {
+                    if (minutes <= 1) { setFocusRunning(false); setNotice('Сессия фокуса завершена. Отличная работа!'); return 0; }
+                    return minutes - 1;
+                });
+                return 59;
+            });
+        }, 1000);
+        return () => window.clearInterval(timer);
+    }, [focusRunning]);
 
     useEffect(() => {
         endRef.current?.scrollIntoView({
@@ -853,6 +887,36 @@ export default function App() {
     }
 
 
+    // PERSONAL WORKSPACE TOOLS
+    function saveNote() {
+        if (!noteBody.trim()) { setNotice('Добавьте текст заметки.'); return; }
+        const id = activeNote || makeId();
+        const item = { id, title: noteTitle.trim() || 'Новая заметка', body: noteBody, updated: Date.now() };
+        setNotes(previous => [item, ...previous.filter(note => note.id !== id)]);
+        setActiveNote(id); setNotice('Заметка сохранена на этом устройстве.');
+    }
+    function openNote(note: {id:string;title:string;body:string}) { setActiveNote(note.id); setNoteTitle(note.title); setNoteBody(note.body); }
+    function createNote() { setActiveNote(''); setNoteTitle(''); setNoteBody(''); }
+    function deleteNote(id: string) { setNotes(previous => previous.filter(note => note.id !== id)); if (activeNote === id) createNote(); }
+    function startVoiceInput() {
+        const w = window as any; const Speech = w.SpeechRecognition || w.webkitSpeechRecognition;
+        if (!Speech) { setNotice('Голосовой ввод не поддерживается этим браузером.'); return; }
+        const recognition = new Speech(); recognition.lang = 'ru-RU'; recognition.interimResults = true;
+        recognition.onstart = () => setListening(true); recognition.onend = () => setListening(false);
+        recognition.onerror = () => { setListening(false); setNotice('Не удалось распознать речь.'); };
+        recognition.onresult = (event: any) => setInput(Array.from(event.results).map((result: any) => result[0].transcript).join(''));
+        recognition.start();
+    }
+    function speakText(text: string) {
+        if (!('speechSynthesis' in window)) { setNotice('Озвучивание не поддерживается.'); return; }
+        if (speaking) { window.speechSynthesis.cancel(); setSpeaking(false); return; }
+        const utterance = new SpeechSynthesisUtterance(text); utterance.lang = 'ru-RU'; utterance.rate = 1;
+        utterance.onend = () => setSpeaking(false); utterance.onerror = () => setSpeaking(false);
+        setSpeaking(true); window.speechSynthesis.speak(utterance);
+    }
+    function resetFocus() { setFocusRunning(false); setFocusMinutes(25); setFocusSeconds(0); }
+    function useTemplate(text: string) { setInput(text); setPage('chat'); setTimeout(() => inputRef.current?.focus(), 80); }
+
     // --------------------------------------------------
     // SEARCH
     // --------------------------------------------------
@@ -917,6 +981,10 @@ export default function App() {
 
                 <nav className="main-nav">
 
+                    <button className={page === 'home' ? 'active' : ''} onClick={() => setPage('home')}>
+                        <Home /> Главная
+                    </button>
+
                     <button
                         className={page === 'chat' ? 'active' : ''}
                         onClick={() => setPage('chat')}
@@ -932,6 +1000,14 @@ export default function App() {
                         <ImageIcon />
                         Генерация изображений
                         <span className="nav-tag">AI</span>
+                    </button>
+
+                    <button className={page === 'notes' ? 'active' : ''} onClick={() => setPage('notes')}>
+                        <BookOpen /> Заметки
+                    </button>
+
+                    <button className={page === 'tools' ? 'active' : ''} onClick={() => setPage('tools')}>
+                        <WandSparkles /> Инструменты
                     </button>
 
                     <button
@@ -1103,6 +1179,44 @@ export default function App() {
                 </header>
 
 
+                {/* HOME DASHBOARD */}
+                {page === 'home' && (
+                    <section className="workspace home-workspace">
+                        <div className="home-hero">
+                            <div>
+                                <div className="eyebrow">ВАШЕ ПРОСТРАНСТВО · ШТУРМАН AI</div>
+                                <h1>Всё начинается <span>с идеи.</span></h1>
+                                <p>Один помощник для мыслей, творчества, работы и новых проектов.</p>
+                                <div className="home-hero-actions">
+                                    <button className="primary-btn" onClick={newChat}><Plus size={16}/> Начать диалог</button>
+                                    <button className="secondary-btn" onClick={() => setPage('images')}><ImageIcon size={15}/> Создать изображение</button>
+                                </div>
+                            </div>
+                            <div className="home-orb"><div className="home-orb-inner"><Sparkles size={42}/></div></div>
+                        </div>
+                        <div className="dashboard-stats">
+                            <div className="stat-card"><MessageSquare/><b>{chats.length}</b><span>диалогов сохранено</span></div>
+                            <div className="stat-card"><BookOpen/><b>{notes.length}</b><span>личных заметок</span></div>
+                            <div className="stat-card"><ImageIcon/><b>{images.length}</b><span>созданных изображений</span></div>
+                            <div className="stat-card"><Activity/><b>AI</b><span>помощник готов</span></div>
+                        </div>
+                        <div className="dashboard-section-title"><div><div className="eyebrow">БЫСТРЫЙ ДОСТУП</div><h2>Что будем делать?</h2></div></div>
+                        <div className="feature-grid">
+                            <button className="feature-card" onClick={() => setPage('chat')}><span className="feature-icon"><MessageSquare/></span><b>Умный чат</b><small>Обсуждайте идеи, задавайте вопросы, пишите код.</small><ChevronRight/></button>
+                            <button className="feature-card" onClick={() => setPage('images')}><span className="feature-icon"><ImageIcon/></span><b>Арт-студия</b><small>Превращайте текстовые идеи в изображения.</small><ChevronRight/></button>
+                            <button className="feature-card" onClick={() => setPage('notes')}><span className="feature-icon"><BookOpen/></span><b>Мои заметки</b><small>Сохраняйте планы, мысли и важные фрагменты.</small><ChevronRight/></button>
+                            <button className="feature-card" onClick={() => setPage('tools')}><span className="feature-icon"><WandSparkles/></span><b>Инструменты</b><small>Голос, озвучка, шаблоны и таймер фокуса.</small><ChevronRight/></button>
+                            <button className="feature-card" onClick={() => setPage('plugins')}><span className="feature-icon"><Puzzle/></span><b>Интеграции</b><small>Подключайте GitHub и работайте с проектом.</small><ChevronRight/></button>
+                            <button className="feature-card" onClick={() => setPage('settings')}><span className="feature-icon"><Settings2/></span><b>Настройки</b><small>Настройте внешний вид и поведение помощника.</small><ChevronRight/></button>
+                        </div>
+                        <div className="dashboard-section-title"><div><div className="eyebrow">НЕДАВНЯЯ АКТИВНОСТЬ</div><h2>Последние диалоги</h2></div><button className="text-action" onClick={() => setPage('chat')}>Открыть чат <ChevronRight size={14}/></button></div>
+                        <div className="recent-list">
+                            {chats.slice(0,4).map(chat => <button key={chat.id} onClick={() => {setActiveId(chat.id);setPage('chat');}}><MessageSquare size={16}/><span><b>{chat.title}</b><small>{chat.messages.length} сообщений · {new Date(chat.updated).toLocaleDateString('ru-RU')}</small></span><ChevronRight size={15}/></button>)}
+                            {!chats.length && <div className="empty-state"><Sparkles/><b>Пока нет диалогов</b><span>Начните первый разговор — он появится здесь.</span></div>}
+                        </div>
+                    </section>
+                )}
+
                 {/* CHAT */}
 
                 {page === 'chat' && (
@@ -1252,6 +1366,8 @@ export default function App() {
                                                     message.content && (
 
                                                         <div className="message-actions">
+
+                                                            <button onClick={() => speakText(message.content)}><Volume2 size={13}/> Озвучить</button>
 
                                                             <button
                                                                 onClick={() => copy(
@@ -1807,6 +1923,38 @@ export default function App() {
 
                 )}
 
+
+                {/* NOTES */}
+                {page === 'notes' && (
+                    <section className="workspace">
+                        <div className="workspace-heading"><div className="workspace-icon"><BookOpen/></div><div><div className="eyebrow">ЛИЧНАЯ БИБЛИОТЕКА</div><h1>Мои <span>заметки</span></h1><p>Заметки хранятся локально в браузере на этом устройстве.</p></div></div>
+                        <div className="notes-layout">
+                            <div className="glass-card notes-list">
+                                <div className="notes-list-head"><b>Все заметки · {notes.length}</b><button className="secondary-btn" onClick={createNote}><Plus size={14}/> Новая</button></div>
+                                {notes.map(note => <button className={activeNote===note.id?'note-row selected':'note-row'} key={note.id} onClick={()=>openNote(note)}><Bookmark size={15}/><span><b>{note.title}</b><small>{new Date(note.updated).toLocaleString('ru-RU')}</small></span><ChevronRight size={14}/></button>)}
+                                {!notes.length && <div className="empty-state"><BookOpen/><b>Здесь пока пусто</b><span>Создайте первую заметку.</span></div>}
+                            </div>
+                            <div className="glass-card note-editor">
+                                <input className="note-title-input" value={noteTitle} onChange={e=>setNoteTitle(e.target.value)} placeholder="Название заметки"/>
+                                <textarea className="note-body-input" value={noteBody} onChange={e=>setNoteBody(e.target.value)} placeholder="Запишите сюда идею, план, список задач или важную мысль..."/>
+                                <div className="note-actions"><button className="primary-btn" onClick={saveNote}><Save size={15}/> Сохранить заметку</button>{activeNote && <button className="secondary-btn danger-btn" onClick={()=>deleteNote(activeNote)}><Trash2 size={14}/> Удалить</button>}</div>
+                            </div>
+                        </div>
+                    </section>
+                )}
+
+                {/* TOOLS */}
+                {page === 'tools' && (
+                    <section className="workspace">
+                        <div className="workspace-heading"><div className="workspace-icon"><WandSparkles/></div><div><div className="eyebrow">ПРОДУКТИВНОСТЬ И ТВОРЧЕСТВО</div><h1>Умные <span>инструменты</span></h1><p>Небольшие инструменты, которые помогают работать быстрее.</p></div></div>
+                        <div className="tools-grid">
+                            <div className="glass-card focus-card"><div className="tool-heading"><Clock3/><div><b>Фокус-сессия</b><small>Таймер для спокойной продуктивной работы</small></div></div><div className="focus-time">{String(focusMinutes).padStart(2,'0')}:{String(focusSeconds).padStart(2,'0')}</div><div className="focus-presets">{[15,25,45,60].map(n=><button className={focusMinutes===n&&!focusRunning?'selected':''} key={n} onClick={()=>{setFocusRunning(false);setFocusMinutes(n);setFocusSeconds(0);}}>{n} мин</button>)}</div><div className="focus-actions"><button className="primary-btn" onClick={()=>setFocusRunning(v=>!v)}>{focusRunning?'Пауза':'Старт'} <Play size={14}/></button><button className="secondary-btn" onClick={resetFocus}>Сбросить</button></div></div>
+                            <div className="glass-card"><div className="tool-heading"><Mic/><div><b>Голосовой ввод</b><small>Надиктуйте сообщение вместо печати</small></div></div><p className="tool-description">Голосовой ввод использует возможности браузера. Поддержка зависит от устройства и браузера.</p><button className="primary-btn" onClick={()=>{setPage('chat');setTimeout(startVoiceInput,100);}}><Mic size={15}/> {listening?'Слушаю...':'Начать диктовку'}</button></div>
+                            <div className="glass-card"><div className="tool-heading"><Volume2/><div><b>Озвучивание</b><small>Прослушивайте ответы Штурмана</small></div></div><p className="tool-description">Выберите последний ответ в чате и нажмите «Озвучить». Используется встроенный синтез речи устройства.</p><button className="secondary-btn" onClick={()=>{const last=[...messages].reverse().find(m=>m.role==='assistant'&&m.content);if(last)speakText(last.content);else setNotice('Сначала получите ответ в чате.');}}><Volume2 size={15}/> {speaking?'Остановить':'Озвучить последний ответ'}</button></div>
+                            <div className="glass-card"><div className="tool-heading"><Keyboard/><div><b>Быстрые команды</b><small>Готовые запросы для частых задач</small></div></div><div className="template-list">{['Составь пошаговый план проекта с этапами и сроками.','Объясни тему простыми словами и приведи 3 примера.','Проверь этот код, найди ошибки и предложи исправления.','Сделай краткое резюме текста и выдели главное.','Придумай 10 необычных идей для моего проекта.'].map((t,i)=><button key={i} onClick={()=>useTemplate(t)}><span>{t}</span><ArrowUp size={14}/></button>)}</div></div>
+                        </div>
+                    </section>
+                )}
 
                 {/* SETTINGS */}
 
