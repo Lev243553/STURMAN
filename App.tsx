@@ -230,6 +230,24 @@ export default function App() {
     }, [chats]);
 
 
+    useEffect(() => { localStorage.setItem('shturman.notes.v1', JSON.stringify(notes)); }, [notes]);
+    useEffect(() => { const saved = localStorage.getItem('shturman.theme'); if (saved) setDark(saved !== 'light'); }, []);
+    useEffect(() => { localStorage.setItem('shturman.theme', dark ? 'dark' : 'light'); }, [dark]);
+    useEffect(() => {
+        if (!focusRunning) return;
+        const timer = window.setInterval(() => {
+            setFocusSeconds(current => {
+                if (current > 0) return current - 1;
+                setFocusMinutes(minutes => {
+                    if (minutes <= 1) { setFocusRunning(false); setNotice('Сессия фокуса завершена. Отличная работа!'); return 0; }
+                    return minutes - 1;
+                });
+                return 59;
+            });
+        }, 1000);
+        return () => window.clearInterval(timer);
+    }, [focusRunning]);
+
     useEffect(() => {
         endRef.current?.scrollIntoView({
             behavior: 'smooth'
@@ -867,6 +885,36 @@ export default function App() {
         }
     }
 
+
+    // PERSONAL WORKSPACE TOOLS
+    function saveNote() {
+        if (!noteBody.trim()) { setNotice('Добавьте текст заметки.'); return; }
+        const id = activeNote || makeId();
+        const item = { id, title: noteTitle.trim() || 'Новая заметка', body: noteBody, updated: Date.now() };
+        setNotes(previous => [item, ...previous.filter(note => note.id !== id)]);
+        setActiveNote(id); setNotice('Заметка сохранена на этом устройстве.');
+    }
+    function openNote(note: {id:string;title:string;body:string}) { setActiveNote(note.id); setNoteTitle(note.title); setNoteBody(note.body); }
+    function createNote() { setActiveNote(''); setNoteTitle(''); setNoteBody(''); }
+    function deleteNote(id: string) { setNotes(previous => previous.filter(note => note.id !== id)); if (activeNote === id) createNote(); }
+    function startVoiceInput() {
+        const w = window as any; const Speech = w.SpeechRecognition || w.webkitSpeechRecognition;
+        if (!Speech) { setNotice('Голосовой ввод не поддерживается этим браузером.'); return; }
+        const recognition = new Speech(); recognition.lang = 'ru-RU'; recognition.interimResults = true;
+        recognition.onstart = () => setListening(true); recognition.onend = () => setListening(false);
+        recognition.onerror = () => { setListening(false); setNotice('Не удалось распознать речь.'); };
+        recognition.onresult = (event: any) => setInput(Array.from(event.results).map((result: any) => result[0].transcript).join(''));
+        recognition.start();
+    }
+    function speakText(text: string) {
+        if (!('speechSynthesis' in window)) { setNotice('Озвучивание не поддерживается.'); return; }
+        if (speaking) { window.speechSynthesis.cancel(); setSpeaking(false); return; }
+        const utterance = new SpeechSynthesisUtterance(text); utterance.lang = 'ru-RU'; utterance.rate = 1;
+        utterance.onend = () => setSpeaking(false); utterance.onerror = () => setSpeaking(false);
+        setSpeaking(true); window.speechSynthesis.speak(utterance);
+    }
+    function resetFocus() { setFocusRunning(false); setFocusMinutes(25); setFocusSeconds(0); }
+    function useTemplate(text: string) { setInput(text); setPage('chat'); setTimeout(() => inputRef.current?.focus(), 80); }
 
     // --------------------------------------------------
     // SEARCH
