@@ -1459,6 +1459,9 @@ export default function App() {
 
                                     </div>
 
+                                    <div className="composer-extra-actions">
+                                        <button className={listening ? 'voice-active' : ''} title="Голосовой ввод" onClick={startVoiceInput}><Mic size={16}/></button>
+                                    </div>
 
                                     {busy ? (
 
