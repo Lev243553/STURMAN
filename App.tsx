@@ -980,6 +980,10 @@ export default function App() {
 
                 <nav className="main-nav">
 
+                    <button className={page === 'home' ? 'active' : ''} onClick={() => setPage('home')}>
+                        <Home /> Главная
+                    </button>
+
                     <button
                         className={page === 'chat' ? 'active' : ''}
                         onClick={() => setPage('chat')}
@@ -995,6 +999,14 @@ export default function App() {
                         <ImageIcon />
                         Генерация изображений
                         <span className="nav-tag">AI</span>
+                    </button>
+
+                    <button className={page === 'notes' ? 'active' : ''} onClick={() => setPage('notes')}>
+                        <BookOpen /> Заметки
+                    </button>
+
+                    <button className={page === 'tools' ? 'active' : ''} onClick={() => setPage('tools')}>
+                        <WandSparkles /> Инструменты
                     </button>
 
                     <button
