@@ -31,7 +31,15 @@ import {
     RefreshCw,
     Save,
     ExternalLink,
-    StopCircle
+    StopCircle,
+    Home,
+    BookOpen,
+    Mic,
+    Volume2,
+    WandSparkles,
+    Clock3,
+    Keyboard,
+    Bookmark
 } from 'lucide-react';
 
 
@@ -149,9 +157,16 @@ export default function App() {
     // PAGES
     // --------------------------------------------------
 
-    const [page, setPage] = useState<
-        'chat' | 'images' | 'plugins' | 'settings'
-    >('chat');
+    const [page, setPage] = useState<'home' | 'chat' | 'images' | 'plugins' | 'settings' | 'notes' | 'tools'>('home');
+    const [notes, setNotes] = useState<{id:string;title:string;body:string;updated:number}[]>(() => { try { return JSON.parse(localStorage.getItem('shturman.notes.v1') || '[]'); } catch { return []; } });
+    const [noteTitle, setNoteTitle] = useState('');
+    const [noteBody, setNoteBody] = useState('');
+    const [activeNote, setActiveNote] = useState('');
+    const [listening, setListening] = useState(false);
+    const [speaking, setSpeaking] = useState(false);
+    const [focusMinutes, setFocusMinutes] = useState(25);
+    const [focusSeconds, setFocusSeconds] = useState(0);
+    const [focusRunning, setFocusRunning] = useState(false);
 
 
     // --------------------------------------------------
