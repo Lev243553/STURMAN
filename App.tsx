@@ -1366,6 +1366,8 @@ export default function App() {
 
                                                         <div className="message-actions">
 
+                                                            <button onClick={() => speakText(message.content)}><Volume2 size={13}/> Озвучить</button>
+
                                                             <button
                                                                 onClick={() => copy(
                                                                     message.content,
@@ -1920,6 +1922,38 @@ export default function App() {
 
                 )}
 
+
+                {/* NOTES */}
+                {page === 'notes' && (
+                    <section className="workspace">
+                        <div className="workspace-heading"><div className="workspace-icon"><BookOpen/></div><div><div className="eyebrow">ЛИЧНАЯ БИБЛИОТЕКА</div><h1>Мои <span>заметки</span></h1><p>Заметки хранятся локально в браузере на этом устройстве.</p></div></div>
+                        <div className="notes-layout">
+                            <div className="glass-card notes-list">
+                                <div className="notes-list-head"><b>Все заметки · {notes.length}</b><button className="secondary-btn" onClick={createNote}><Plus size={14}/> Новая</button></div>
+                                {notes.map(note => <button className={activeNote===note.id?'note-row selected':'note-row'} key={note.id} onClick={()=>openNote(note)}><Bookmark size={15}/><span><b>{note.title}</b><small>{new Date(note.updated).toLocaleString('ru-RU')}</small></span><ChevronRight size={14}/></button>)}
+                                {!notes.length && <div className="empty-state"><BookOpen/><b>Здесь пока пусто</b><span>Создайте первую заметку.</span></div>}
+                            </div>
+                            <div className="glass-card note-editor">
+                                <input className="note-title-input" value={noteTitle} onChange={e=>setNoteTitle(e.target.value)} placeholder="Название заметки"/>
+                                <textarea className="note-body-input" value={noteBody} onChange={e=>setNoteBody(e.target.value)} placeholder="Запишите сюда идею, план, список задач или важную мысль..."/>
+                                <div className="note-actions"><button className="primary-btn" onClick={saveNote}><Save size={15}/> Сохранить заметку</button>{activeNote && <button className="secondary-btn danger-btn" onClick={()=>deleteNote(activeNote)}><Trash2 size={14}/> Удалить</button>}</div>
+                            </div>
+                        </div>
+                    </section>
+                )}
+
+                {/* TOOLS */}
+                {page === 'tools' && (
+                    <section className="workspace">
+                        <div className="workspace-heading"><div className="workspace-icon"><WandSparkles/></div><div><div className="eyebrow">ПРОДУКТИВНОСТЬ И ТВОРЧЕСТВО</div><h1>Умные <span>инструменты</span></h1><p>Небольшие инструменты, которые помогают работать быстрее.</p></div></div>
+                        <div className="tools-grid">
+                            <div className="glass-card focus-card"><div className="tool-heading"><Clock3/><div><b>Фокус-сессия</b><small>Таймер для спокойной продуктивной работы</small></div></div><div className="focus-time">{String(focusMinutes).padStart(2,'0')}:{String(focusSeconds).padStart(2,'0')}</div><div className="focus-presets">{[15,25,45,60].map(n=><button className={focusMinutes===n&&!focusRunning?'selected':''} key={n} onClick={()=>{setFocusRunning(false);setFocusMinutes(n);setFocusSeconds(0);}}>{n} мин</button>)}</div><div className="focus-actions"><button className="primary-btn" onClick={()=>setFocusRunning(v=>!v)}>{focusRunning?'Пауза':'Старт'} <Play size={14}/></button><button className="secondary-btn" onClick={resetFocus}>Сбросить</button></div></div>
+                            <div className="glass-card"><div className="tool-heading"><Mic/><div><b>Голосовой ввод</b><small>Надиктуйте сообщение вместо печати</small></div></div><p className="tool-description">Голосовой ввод использует возможности браузера. Поддержка зависит от устройства и браузера.</p><button className="primary-btn" onClick={()=>{setPage('chat');setTimeout(startVoiceInput,100);}}><Mic size={15}/> {listening?'Слушаю...':'Начать диктовку'}</button></div>
+                            <div className="glass-card"><div className="tool-heading"><Volume2/><div><b>Озвучивание</b><small>Прослушивайте ответы Штурмана</small></div></div><p className="tool-description">Выберите последний ответ в чате и нажмите «Озвучить». Используется встроенный синтез речи устройства.</p><button className="secondary-btn" onClick={()=>{const last=[...messages].reverse().find(m=>m.role==='assistant'&&m.content);if(last)speakText(last.content);else setNotice('Сначала получите ответ в чате.');}}><Volume2 size={15}/> {speaking?'Остановить':'Озвучить последний ответ'}</button></div>
+                            <div className="glass-card"><div className="tool-heading"><Keyboard/><div><b>Быстрые команды</b><small>Готовые запросы для частых задач</small></div></div><div className="template-list">{['Составь пошаговый план проекта с этапами и сроками.','Объясни тему простыми словами и приведи 3 примера.','Проверь этот код, найди ошибки и предложи исправления.','Сделай краткое резюме текста и выдели главное.','Придумай 10 необычных идей для моего проекта.'].map((t,i)=><button key={i} onClick={()=>useTemplate(t)}><span>{t}</span><ArrowUp size={14}/></button>)}</div></div>
+                        </div>
+                    </section>
+                )}
 
                 {/* SETTINGS */}
 
