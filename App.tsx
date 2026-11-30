@@ -39,7 +39,8 @@ import {
     WandSparkles,
     Clock3,
     Keyboard,
-    Bookmark
+    Bookmark,
+    Play
 } from 'lucide-react';
 
 
