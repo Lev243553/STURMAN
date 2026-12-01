@@ -6,17 +6,17 @@ const APP_FILES = [
     '/favicon.ico'
 ];
 
-self.addEventListener('install', (event: ExtendableEvent) => {
+self.addEventListener('install', (event: any) => {
     event.waitUntil(
         caches.open(CACHE_NAME).then(cache => {
             return cache.addAll(APP_FILES).catch(() => undefined);
         })
     );
 
-    (self as unknown as ServiceWorkerGlobalScope).skipWaiting();
+    (self as unknown as any).skipWaiting();
 });
 
-self.addEventListener('activate', (event: ExtendableEvent) => {
+self.addEventListener('activate', (event: any) => {
     event.waitUntil(
         caches.keys().then(keys => {
             return Promise.all(
@@ -27,10 +27,10 @@ self.addEventListener('activate', (event: ExtendableEvent) => {
         })
     );
 
-    (self as unknown as ServiceWorkerGlobalScope).clients.claim();
+    (self as unknown as any).clients.claim();
 });
 
-self.addEventListener('fetch', (event: FetchEvent) => {
+self.addEventListener('fetch', (event: any) => {
     const request = event.request;
     const url = new URL(request.url);
 
