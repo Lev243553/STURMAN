@@ -243,17 +243,22 @@ export default function App() {
     useEffect(() => {
         if (!focusRunning) return;
         const timer = window.setInterval(() => {
-            setFocusSeconds(current => {
-                if (current > 0) return current - 1;
-                setFocusMinutes(minutes => {
-                    if (minutes <= 1) { setFocusRunning(false); setNotice('Сессия фокуса завершена. Отличная работа!'); return 0; }
-                    return minutes - 1;
-                });
-                return 59;
-            });
+            if (focusSeconds > 0) {
+                setFocusSeconds(focusSeconds - 1);
+                return;
+            }
+            if (focusMinutes <= 1) {
+                setFocusMinutes(0);
+                setFocusSeconds(0);
+                setFocusRunning(false);
+                setNotice('Сессия фокуса завершена. Отличная работа!');
+                return;
+            }
+            setFocusMinutes(focusMinutes - 1);
+            setFocusSeconds(59);
         }, 1000);
         return () => window.clearInterval(timer);
-    }, [focusRunning]);
+    }, [focusRunning, focusMinutes, focusSeconds]);
 
     useEffect(() => {
         endRef.current?.scrollIntoView({
