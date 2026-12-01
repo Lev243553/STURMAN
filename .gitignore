@@ -11,3 +11,5 @@ backend/.env
 backend/.terra_github.json
 __pycache__/
 *.pyc
+tsconfig.tsbuildinfo
+*.log

@@ -41,8 +41,12 @@ import {
     Clock3,
     Keyboard,
     Bookmark,
-    Play
+    Play,
+    Command,
+    Layers3
 } from 'lucide-react';
+
+import Studio from './Studio';
 
 
 type Msg = {
@@ -159,7 +163,8 @@ export default function App() {
     // PAGES
     // --------------------------------------------------
 
-    const [page, setPage] = useState<'home' | 'chat' | 'images' | 'plugins' | 'settings' | 'notes' | 'tools' | 'web'>('home');
+    const [page, setPage] = useState<'home' | 'chat' | 'images' | 'plugins' | 'settings' | 'notes' | 'tools' | 'web' | 'studio'>('home');
+    const [commandOpen, setCommandOpen] = useState(false);
     const [notes, setNotes] = useState<{id:string;title:string;body:string;updated:number}[]>(() => { try { return JSON.parse(localStorage.getItem('shturman.notes.v1') || '[]'); } catch { return []; } });
     const [noteTitle, setNoteTitle] = useState('');
     const [noteBody, setNoteBody] = useState('');
@@ -176,6 +181,7 @@ export default function App() {
     const [prBody, setPrBody] = useState('Изменения подготовлены в Штурмане.');
     const [prBranch, setPrBranch] = useState('shturman/feature-update');
     const [ghWorkingBranch, setGhWorkingBranch] = useState('');
+    const [capabilities, setCapabilities] = useState<any[]>([]);
 
 
     // --------------------------------------------------
@@ -240,8 +246,20 @@ export default function App() {
 
 
     useEffect(() => { localStorage.setItem('shturman.notes.v1', JSON.stringify(notes)); }, [notes]);
+    useEffect(() => { api('/api/capabilities').then(result => setCapabilities(result.modules || [])).catch(() => setCapabilities([])); }, []);
     useEffect(() => { const saved = localStorage.getItem('shturman.theme'); if (saved) setDark(saved !== 'light'); }, []);
     useEffect(() => { localStorage.setItem('shturman.theme', dark ? 'dark' : 'light'); }, [dark]);
+    useEffect(() => {
+        const onShortcut = (event: KeyboardEvent) => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+                event.preventDefault();
+                setCommandOpen(true);
+            }
+            if (event.key === 'Escape') setCommandOpen(false);
+        };
+        window.addEventListener('keydown', onShortcut);
+        return () => window.removeEventListener('keydown', onShortcut);
+    }, []);
     useEffect(() => {
         if (!focusRunning) return;
         const timer = window.setInterval(() => {
@@ -1059,6 +1077,10 @@ export default function App() {
                         <Home /> Главная
                     </button>
 
+                    <button className={page === 'studio' ? 'active' : ''} onClick={() => setPage('studio')}>
+                        <Layers3 /> Рабочий центр
+                    </button>
+
                     <button
                         className={page === 'chat' ? 'active' : ''}
                         onClick={() => setPage('chat')}
@@ -1244,6 +1266,8 @@ export default function App() {
                         )}
 
 
+                        <button className="icon-btn" onClick={() => setCommandOpen(true)} title="Быстрые команды · Ctrl+K"><Command size={17}/></button>
+
                         <button
                             className="icon-btn"
                             onClick={() => setPage('settings')}
@@ -1281,6 +1305,7 @@ export default function App() {
                         <div className="dashboard-section-title"><div><div className="eyebrow">БЫСТРЫЙ ДОСТУП</div><h2>Что будем делать?</h2></div></div>
                         <div className="feature-grid">
                             <button className="feature-card" onClick={() => setPage('chat')}><span className="feature-icon"><MessageSquare/></span><b>Умный чат</b><small>Обсуждайте идеи, задавайте вопросы, пишите код.</small><ChevronRight/></button>
+                            <button className="feature-card" onClick={() => setPage('studio')}><span className="feature-icon"><Layers3/></span><b>Рабочий центр</b><small>Проекты, задачи и библиотека AI-сценариев.</small><ChevronRight/></button>
                             <button className="feature-card" onClick={() => setPage('images')}><span className="feature-icon"><ImageIcon/></span><b>Арт-студия</b><small>Превращайте текстовые идеи в изображения.</small><ChevronRight/></button>
                             <button className="feature-card" onClick={() => setPage('notes')}><span className="feature-icon"><BookOpen/></span><b>Мои заметки</b><small>Сохраняйте планы, мысли и важные фрагменты.</small><ChevronRight/></button>
                             <button className="feature-card" onClick={() => setPage('tools')}><span className="feature-icon"><WandSparkles/></span><b>Инструменты</b><small>Голос, озвучка, шаблоны и таймер фокуса.</small><ChevronRight/></button>
@@ -1295,6 +1320,8 @@ export default function App() {
                         </div>
                     </section>
                 )}
+
+                {page === 'studio' && <Studio onUsePrompt={(text) => { setInput(text); setPage('chat'); setTimeout(() => inputRef.current?.focus(), 100); }} />}
 
                 {/* CHAT */}
 
@@ -1785,6 +1812,16 @@ export default function App() {
                         </div>
 
 
+                        <div className="capability-grid">
+                            {capabilities.map((item: any) => (
+                                <article className="capability-card" key={item.id}>
+                                    <span className={`capability-dot ${item.available === true ? 'ready' : item.available === 'browser' ? 'device' : ''}`} />
+                                    <div><b>{item.name}</b><small>{item.available === true ? 'Доступен' : item.available === 'browser' ? 'Зависит от устройства' : 'Требуется настройка'}</small></div>
+                                </article>
+                            ))}
+                            {!capabilities.length && <div className="capability-card"><span className="capability-dot"/><div><b>Проверка модулей</b><small>Backend пока не ответил на запрос статуса</small></div></div>}
+                        </div>
+
                         <div className="glass-card plugin-card">
 
                             <div className="plugin-title">
@@ -2216,6 +2253,21 @@ export default function App() {
 
                 )}
 
+                {commandOpen && (
+                    <div className="command-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setCommandOpen(false); }}>
+                        <div className="command-panel">
+                            <div className="command-heading"><Command size={17}/><span>Быстрые команды</span><kbd>ESC</kbd></div>
+                            <button onClick={() => { setPage('chat'); setCommandOpen(false); setTimeout(() => inputRef.current?.focus(), 80); }}><MessageSquare size={16}/><span>Открыть чат</span><kbd>↵</kbd></button>
+                            <button onClick={() => { newChat(); setCommandOpen(false); }}><Plus size={16}/><span>Новый диалог</span></button>
+                            <button onClick={() => { setPage('studio'); setCommandOpen(false); }}><Layers3 size={16}/><span>Рабочий центр</span></button>
+                            <button onClick={() => { setPage('images'); setCommandOpen(false); }}><ImageIcon size={16}/><span>Создать изображение</span></button>
+                            <button onClick={() => { setPage('web'); setCommandOpen(false); }}><ExternalLink size={16}/><span>Прочитать ссылку</span></button>
+                            <button onClick={() => { setPage('plugins'); setCommandOpen(false); }}><Puzzle size={16}/><span>Плагины и GitHub</span></button>
+                            <button onClick={() => { setDark(value => !value); setCommandOpen(false); }}><Sun size={16}/><span>Переключить тему</span></button>
+                            <div className="command-foot">Подсказка: нажмите Ctrl + K из любого раздела</div>
+                        </div>
+                    </div>
+                )}
             </main>
 
 
