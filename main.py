@@ -1,9 +1,13 @@
 import base64
 import json
 import os
+import ipaddress
+import socket
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
-from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
 
 from dotenv import load_dotenv
@@ -85,17 +89,10 @@ class GithubConfig(BaseModel):
 
 
 class GithubWrite(BaseModel):
-    path: str = Field(
-        min_length=1,
-        max_length=500
-    )
-    content: str = Field(
-        max_length=1000000
-    )
-    message: str = Field(
-        min_length=1,
-        max_length=200
-    )
+    path: str = Field(min_length=1, max_length=500)
+    content: str = Field(max_length=1000000)
+    message: str = Field(min_length=1, max_length=200)
+    branch: str | None = Field(default=None, min_length=1, max_length=100)
 
 
 class ImageRequest(BaseModel):
@@ -106,6 +103,16 @@ class ImageRequest(BaseModel):
     aspect_ratio: str = "1:1"
     quality: str = "high"
     resolution_tier: str = "4k"
+
+
+class ReadUrlRequest(BaseModel):
+    url: str = Field(min_length=8, max_length=2048)
+
+
+class GithubPullRequest(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    body: str = Field(default="", max_length=10000)
+    branch: str = Field(min_length=3, max_length=80)
 
 
 # ============================================================
@@ -493,6 +500,45 @@ def github_connect(config: GithubConfig):
         raise
 
 
+
+@app.post("/api/github/branch")
+def github_create_branch(payload: GithubPullRequest):
+    repo_info = github_call("")
+    base = repo_info.get("default_branch", "main")
+    branch = payload.branch.strip().replace(" ", "-")
+    if not all(ch.isalnum() or ch in "-_/" for ch in branch) or branch.startswith("/") or ".." in branch:
+        raise HTTPException(400, "Некорректное имя ветки.")
+    ref = github_call("git/ref/heads/" + base)
+    github_call("git/refs", "POST", {
+        "ref": "refs/heads/" + branch,
+        "sha": ref["object"]["sha"]
+    })
+    return {"ok": True, "branch": branch, "base": base}
+
+
+@app.post("/api/github/pull-request")
+def github_create_pull_request(payload: GithubPullRequest):
+    repo_info = github_call("")
+    base = repo_info.get("default_branch", "main")
+    branch = payload.branch.strip().replace(" ", "-")
+    if not all(ch.isalnum() or ch in "-_/" for ch in branch) or branch.startswith("/") or ".." in branch:
+        raise HTTPException(400, "Некорректное имя ветки.")
+    github_call("git/ref/heads/" + branch)
+    result = github_call("pulls", "POST", {
+        "title": payload.title,
+        "body": payload.body,
+        "head": branch,
+        "base": base
+    })
+    return {
+        "ok": True,
+        "number": result.get("number"),
+        "url": result.get("html_url"),
+        "branch": branch,
+        "base": base
+    }
+
+
 @app.delete("/api/github/config")
 def github_disconnect():
     try:
@@ -506,7 +552,7 @@ def github_disconnect():
 
 
 @app.get("/api/github/tree")
-def github_tree(path: str = ""):
+def github_tree(path: str = "", ref: str | None = None):
     config = load_github()
     repo = github_call("")
 
@@ -521,7 +567,8 @@ def github_tree(path: str = ""):
         else "contents"
     )
 
-    data = github_call(endpoint)
+    selected_ref = ref or branch
+    data = github_call(endpoint + "?ref=" + selected_ref)
 
     if isinstance(data, dict):
         data = [data]
@@ -549,9 +596,11 @@ def github_tree(path: str = ""):
 
 
 @app.get("/api/github/file")
-def github_read(path: str):
+def github_read(path: str, ref: str | None = None):
+    config = load_github()
+    selected_ref = ref or config.get("branch") or github_call("").get("default_branch", "main")
     item = github_call(
-        "contents/" + path.lstrip("/")
+        "contents/" + path.lstrip("/") + "?ref=" + selected_ref
     )
 
     if item.get("encoding") != "base64":
@@ -584,7 +633,7 @@ def github_write(payload: GithubWrite):
 
     try:
         old = github_call(
-            "contents/" + path
+            "contents/" + path + ("?ref=" + payload.branch if payload.branch else "")
         )
 
     except HTTPException as error:
@@ -599,6 +648,10 @@ def github_write(payload: GithubWrite):
             payload.content.encode()
         ).decode()
     }
+    if payload.branch:
+        if not all(ch.isalnum() or ch in "-_/" for ch in payload.branch) or ".." in payload.branch:
+            raise HTTPException(400, "Некорректное имя ветки.")
+        body["branch"] = payload.branch
 
     if old.get("sha"):
         body["sha"] = old["sha"]
@@ -616,6 +669,119 @@ def github_write(payload: GithubWrite):
             "commit",
             {}
         ).get("html_url")
+    }
+
+
+
+# ============================================================
+# WEB READER — SAFE PUBLIC HTTP/HTTPS URL FETCH
+# ============================================================
+
+class _PageText(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+        self.title_parts = []
+        self.in_title = False
+        self.skip_depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style", "noscript", "svg", "nav", "footer", "header"):
+            self.skip_depth += 1
+        if tag == "title":
+            self.in_title = True
+        if tag in ("p", "br", "div", "article", "section", "h1", "h2", "h3", "li"):
+            self.parts.append("\\n")
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "noscript", "svg", "nav", "footer", "header") and self.skip_depth:
+            self.skip_depth -= 1
+        if tag == "title":
+            self.in_title = False
+        if tag in ("p", "div", "article", "section", "li"):
+            self.parts.append("\\n")
+
+    def handle_data(self, data):
+        if self.skip_depth:
+            return
+        clean = " ".join(data.split())
+        if not clean:
+            return
+        if self.in_title:
+            self.title_parts.append(clean)
+        self.parts.append(clean)
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _validate_public_url(raw_url: str):
+    parsed = urlsplit(raw_url.strip())
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise HTTPException(400, "Нужна публичная ссылка http:// или https://.")
+    if parsed.username or parsed.password:
+        raise HTTPException(400, "Ссылки с логином и паролем запрещены.")
+    if parsed.port not in (None, 80, 443):
+        raise HTTPException(400, "Разрешены только стандартные порты 80 и 443.")
+    host = parsed.hostname.rstrip(".")
+    if host.lower() in ("localhost",) or host.lower().endswith((".localhost", ".local", ".internal")):
+        raise HTTPException(400, "Локальные адреса недоступны.")
+    try:
+        addresses = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+        ips = {item[4][0].split("%")[0] for item in addresses}
+        if not ips or any(not ipaddress.ip_address(ip).is_global for ip in ips):
+            raise HTTPException(400, "Ссылка должна вести на публичный интернет-адрес.")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(400, "Не удалось проверить адрес ссылки.")
+    return parsed
+
+
+@app.post("/api/read-url")
+def read_url(payload: ReadUrlRequest):
+    parsed = _validate_public_url(payload.url)
+    request = Request(
+        payload.url.strip(),
+        headers={
+            "User-Agent": "ShturmanReader/1.0",
+            "Accept": "text/html,text/plain,application/xhtml+xml"
+        }
+    )
+    try:
+        opener = build_opener(_NoRedirect())
+        with opener.open(request, timeout=15) as response:
+            content_type = response.headers.get("Content-Type", "").lower()
+            if not any(kind in content_type for kind in ("text/html", "text/plain", "application/xhtml+xml")):
+                raise HTTPException(415, "Эта ссылка не ведёт на текстовую веб-страницу.")
+            raw = response.read(1_500_001)
+            if len(raw) > 1_500_000:
+                raise HTTPException(413, "Страница слишком большая для чтения.")
+            charset = response.headers.get_content_charset() or "utf-8"
+            html = raw.decode(charset, errors="replace")
+    except HTTPException:
+        raise
+    except HTTPError as error:
+        if 300 <= error.code < 400:
+            raise HTTPException(400, "Ссылка перенаправляет на другой адрес. Вставьте конечную ссылку.")
+        raise HTTPException(error.code, "Не удалось открыть страницу.")
+    except (URLError, TimeoutError, OSError):
+        raise HTTPException(502, "Не удалось загрузить страницу. Проверьте ссылку и попробуйте ещё раз.")
+
+    parser = _PageText()
+    try:
+        parser.feed(html)
+    except Exception:
+        pass
+    text = " ".join(" ".join(parser.parts).split())
+    if not text:
+        text = "На странице не найден доступный текст."
+    return {
+        "url": payload.url.strip(),
+        "title": " ".join(parser.title_parts)[:240] or parsed.hostname,
+        "content": text[:18000]
     }
 
 
