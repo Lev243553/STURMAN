@@ -158,7 +158,7 @@ export default function App() {
     // PAGES
     // --------------------------------------------------
 
-    const [page, setPage] = useState<'home' | 'chat' | 'images' | 'plugins' | 'settings' | 'notes' | 'tools'>('home');
+    const [page, setPage] = useState<'home' | 'chat' | 'images' | 'plugins' | 'settings' | 'notes' | 'tools' | 'web'>('home');
     const [notes, setNotes] = useState<{id:string;title:string;body:string;updated:number}[]>(() => { try { return JSON.parse(localStorage.getItem('shturman.notes.v1') || '[]'); } catch { return []; } });
     const [noteTitle, setNoteTitle] = useState('');
     const [noteBody, setNoteBody] = useState('');
@@ -168,6 +168,12 @@ export default function App() {
     const [focusMinutes, setFocusMinutes] = useState(25);
     const [focusSeconds, setFocusSeconds] = useState(0);
     const [focusRunning, setFocusRunning] = useState(false);
+    const [urlInput, setUrlInput] = useState('');
+    const [urlResult, setUrlResult] = useState<{url:string;title:string;content:string} | null>(null);
+    const [urlBusy, setUrlBusy] = useState(false);
+    const [prTitle, setPrTitle] = useState('Изменения от Штурмана');
+    const [prBody, setPrBody] = useState('Изменения подготовлены в Штурмане.');
+    const [prBranch, setPrBranch] = useState('shturman/feature-update');
 
 
     // --------------------------------------------------
@@ -887,6 +893,29 @@ export default function App() {
     }
 
 
+    async function readWebPage() {
+        if (!urlInput.trim() || urlBusy) return;
+        setUrlBusy(true); setUrlResult(null);
+        try {
+            const result = await api('/api/read-url', {method:'POST', body:JSON.stringify({url:urlInput.trim()})});
+            setUrlResult(result);
+        } catch (error) {
+            setNotice(error instanceof Error ? error.message : 'Не удалось прочитать ссылку.');
+        } finally { setUrlBusy(false); }
+    }
+
+    async function createGithubPr() {
+        if (!ghConnected || ghBusy) return;
+        setGhBusy(true);
+        try {
+            const result = await api('/api/github/pull-request', {method:'POST', body:JSON.stringify({title:prTitle,body:prBody,branch:prBranch})});
+            setNotice(`Pull Request #${result.number} создан.`);
+            if (result.url) window.open(result.url, '_blank', 'noopener,noreferrer');
+        } catch (error) {
+            setNotice(error instanceof Error ? error.message : 'Не удалось создать Pull Request.');
+        } finally { setGhBusy(false); }
+    }
+
     // PERSONAL WORKSPACE TOOLS
     function saveNote() {
         if (!noteBody.trim()) { setNotice('Добавьте текст заметки.'); return; }
@@ -1004,6 +1033,10 @@ export default function App() {
 
                     <button className={page === 'notes' ? 'active' : ''} onClick={() => setPage('notes')}>
                         <BookOpen /> Заметки
+                    </button>
+
+                    <button className={page === 'web' ? 'active' : ''} onClick={() => setPage('web')}>
+                        <ExternalLink /> Читать ссылки
                     </button>
 
                     <button className={page === 'tools' ? 'active' : ''} onClick={() => setPage('tools')}>
@@ -1206,7 +1239,8 @@ export default function App() {
                             <button className="feature-card" onClick={() => setPage('images')}><span className="feature-icon"><ImageIcon/></span><b>Арт-студия</b><small>Превращайте текстовые идеи в изображения.</small><ChevronRight/></button>
                             <button className="feature-card" onClick={() => setPage('notes')}><span className="feature-icon"><BookOpen/></span><b>Мои заметки</b><small>Сохраняйте планы, мысли и важные фрагменты.</small><ChevronRight/></button>
                             <button className="feature-card" onClick={() => setPage('tools')}><span className="feature-icon"><WandSparkles/></span><b>Инструменты</b><small>Голос, озвучка, шаблоны и таймер фокуса.</small><ChevronRight/></button>
-                            <button className="feature-card" onClick={() => setPage('plugins')}><span className="feature-icon"><Puzzle/></span><b>Интеграции</b><small>Подключайте GitHub и работайте с проектом.</small><ChevronRight/></button>
+                            <button className="feature-card" onClick={() => setPage('plugins')}><span className="feature-icon"><Puzzle/></span><b>Интеграции</b><small>GitHub, ветки и Pull Request.</small><ChevronRight/></button>
+                            <button className="feature-card" onClick={() => setPage('web')}><span className="feature-icon"><ExternalLink/></span><b>Чтение сайтов</b><small>Откройте ссылку — Штурман извлечёт текст страницы.</small><ChevronRight/></button>
                             <button className="feature-card" onClick={() => setPage('settings')}><span className="feature-icon"><Settings2/></span><b>Настройки</b><small>Настройте внешний вид и поведение помощника.</small><ChevronRight/></button>
                         </div>
                         <div className="dashboard-section-title"><div><div className="eyebrow">НЕДАВНЯЯ АКТИВНОСТЬ</div><h2>Последние диалоги</h2></div><button className="text-action" onClick={() => setPage('chat')}>Открыть чат <ChevronRight size={14}/></button></div>
@@ -1650,6 +1684,33 @@ export default function App() {
                 )}
 
 
+
+                {/* WEB READER */}
+                {page === 'web' && (
+                    <section className="workspace">
+                        <div className="workspace-heading">
+                            <div className="workspace-icon"><ExternalLink/></div>
+                            <div><div className="eyebrow">ВСТРОЕННЫЙ ВЕБ-ИНСТРУМЕНТ</div><h1>Чтение <span>ссылок</span></h1><p>Штурман загрузит публичную страницу и подготовит её текст для анализа.</p></div>
+                        </div>
+                        <div className="glass-card web-reader-card">
+                            <label className="web-url-label">Ссылка на сайт или статью
+                                <input className="web-url-input" value={urlInput} onChange={e=>setUrlInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')readWebPage();}} placeholder="https://example.com/article"/>
+                            </label>
+                            <button className="primary-btn" disabled={!urlInput.trim()||urlBusy} onClick={readWebPage}>
+                                {urlBusy?<RefreshCw className="spin" size={16}/>:<ExternalLink size={16}/>}
+                                {urlBusy?'Читаю страницу…':'Прочитать страницу'}
+                            </button>
+                            <small className="muted-note">Доступны публичные HTML- и текстовые страницы. Внутренние адреса, локальные сети и перенаправления блокируются.</small>
+                        </div>
+                        {urlResult && <div className="glass-card web-result-card">
+                            <div className="web-result-head"><div><div className="eyebrow">СТРАНИЦА ЗАГРУЖЕНА</div><h2>{urlResult.title}</h2><a href={urlResult.url} target="_blank" rel="noreferrer">{urlResult.url} <ExternalLink size={12}/></a></div>
+                                <button className="secondary-btn" onClick={()=>{newChat();setInput('Проанализируй содержимое страницы. Выдели главное, проверь факты и объясни выводы.\\n\\n'+urlResult.content);}}>Обсудить с ИИ</button>
+                            </div>
+                            <div className="web-result-text">{urlResult.content}</div>
+                        </div>}
+                    </section>
+                )}
+
                 {/* PLUGINS */}
 
                 {page === 'plugins' && (
@@ -1794,6 +1855,16 @@ export default function App() {
 
                                     </div>
 
+                                    <div className="glass-card github-pr-card">
+                                        <div className="tool-heading"><Github/><div><b>Создать Pull Request</b><small>Откройте отдельную ветку и отправьте изменения на проверку.</small></div></div>
+                                        <div className="github-pr-fields">
+                                            <label>Название PR<input value={prTitle} onChange={e=>setPrTitle(e.target.value)} placeholder="Название изменений"/></label>
+                                            <label>Новая ветка<input value={prBranch} onChange={e=>setPrBranch(e.target.value)} placeholder="shturman/new-feature"/></label>
+                                            <label>Описание<textarea value={prBody} onChange={e=>setPrBody(e.target.value)} placeholder="Что изменилось и зачем?"/></label>
+                                        </div>
+                                        <button className="primary-btn" disabled={ghBusy||!prTitle.trim()||!prBranch.trim()} onClick={createGithubPr}><Github size={15}/> {ghBusy?'Создаём…':'Создать Pull Request'}</button>
+                                        <small className="muted-note">Создаёт ветку от основной и открывает PR. Для записи токену нужны права Contents и Pull requests: Read and write.</small>
+                                    </div>
 
                                     <div className="repo-browser">
 
