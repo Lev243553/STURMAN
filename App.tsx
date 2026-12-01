@@ -174,6 +174,7 @@ export default function App() {
     const [prTitle, setPrTitle] = useState('Изменения от Штурмана');
     const [prBody, setPrBody] = useState('Изменения подготовлены в Штурмане.');
     const [prBranch, setPrBranch] = useState('shturman/feature-update');
+    const [ghWorkingBranch, setGhWorkingBranch] = useState('');
 
 
     // --------------------------------------------------
@@ -728,7 +729,7 @@ export default function App() {
         try {
 
             const result = await api(
-                `/api/github/tree?path=${encodeURIComponent(path)}`
+                `/api/github/tree?path=${encodeURIComponent(path)}&ref=${encodeURIComponent(ghWorkingBranch)}`
             );
 
             setGhItems(result.items || []);
@@ -754,7 +755,7 @@ export default function App() {
         try {
 
             const result = await api(
-                `/api/github/file?path=${encodeURIComponent(path)}`
+                `/api/github/file?path=${encodeURIComponent(path)}&ref=${encodeURIComponent(ghWorkingBranch)}`
             );
 
             setGhFile(path);
@@ -786,7 +787,8 @@ export default function App() {
                     body: JSON.stringify({
                         path: ghFile,
                         content: ghContent,
-                        message: ghCommit
+                        message: ghCommit,
+                        branch: ghWorkingBranch || undefined
                     })
                 }
             );
@@ -909,8 +911,22 @@ export default function App() {
         } finally { setUrlBusy(false); }
     }
 
+    async function createGithubBranch() {
+        if (!ghConnected || ghBusy) return;
+        setGhBusy(true);
+        try {
+            const result = await api('/api/github/branch', {method:'POST', body:JSON.stringify({title:prTitle,body:prBody,branch:ghWorkingBranch})});
+            setGhWorkingBranch(result.branch);
+            setNotice(`Рабочая ветка создана: ${result.branch}`);
+            loadTree('');
+        } catch (error) {
+            setNotice(error instanceof Error ? error.message : 'Не удалось создать ветку.');
+        } finally { setGhBusy(false); }
+    }
+
     async function createGithubPr() {
         if (!ghConnected || ghBusy) return;
+        if (!ghWorkingBranch) { setNotice('Сначала создайте рабочую ветку.'); return; }
         setGhBusy(true);
         try {
             const result = await api('/api/github/pull-request', {method:'POST', body:JSON.stringify({title:prTitle,body:prBody,branch:prBranch})});
@@ -1861,14 +1877,17 @@ export default function App() {
                                     </div>
 
                                     <div className="glass-card github-pr-card">
-                                        <div className="tool-heading"><Github/><div><b>Создать Pull Request</b><small>Откройте отдельную ветку и отправьте изменения на проверку.</small></div></div>
+                                        <div className="tool-heading"><Github/><div><b>Создать Pull Request</b><small>Создайте ветку, сохраните в неё файлы, затем откройте Pull Request.</small></div></div>
                                         <div className="github-pr-fields">
                                             <label>Название PR<input value={prTitle} onChange={e=>setPrTitle(e.target.value)} placeholder="Название изменений"/></label>
                                             <label>Новая ветка<input value={prBranch} onChange={e=>setPrBranch(e.target.value)} placeholder="shturman/new-feature"/></label>
                                             <label>Описание<textarea value={prBody} onChange={e=>setPrBody(e.target.value)} placeholder="Что изменилось и зачем?"/></label>
                                         </div>
-                                        <button className="primary-btn" disabled={ghBusy||!prTitle.trim()||!prBranch.trim()} onClick={createGithubPr}><Github size={15}/> {ghBusy?'Создаём…':'Создать Pull Request'}</button>
-                                        <small className="muted-note">Создаёт ветку от основной и открывает PR. Для записи токену нужны права Contents и Pull requests: Read and write.</small>
+                                        <div className="github-pr-actions">
+                                            <button className="secondary-btn" disabled={ghBusy||!prBranch.trim()} onClick={createGithubBranch}><GitBranch size={15}/> {ghWorkingBranch?'Создать другую ветку':'1. Создать ветку'}</button>
+                                            <button className="primary-btn" disabled={ghBusy||!prTitle.trim()||!ghWorkingBranch} onClick={createGithubPr}><Github size={15}/> 2. Создать Pull Request</button>
+                                        </div>
+                                        <small className="muted-note">Рабочая ветка: {ghWorkingBranch || 'не создана'}. Сначала создайте ветку, затем сохраните изменения через редактор файлов, после этого откройте PR. Токену нужны Contents и Pull requests: Read and write.</small>
                                     </div>
 
                                     <div className="repo-browser">
