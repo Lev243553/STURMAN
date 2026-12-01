@@ -33,7 +33,7 @@ CONFIG_PATH = Path(__file__).with_name(".terra_github.json")
 
 app = FastAPI(
     title="Terra API",
-    version="4.0.0"
+    version="5.0.0"
 )
 
 app.add_middleware(
@@ -221,7 +221,27 @@ def prepare_messages(messages: list[Message]):
 def health():
     return {
         "ok": True,
-        "model": MODEL
+        "model": MODEL,
+        "version": app.version
+    }
+
+
+@app.get("/api/capabilities")
+def capabilities():
+    github = load_github()
+    ai_ready = bool(os.getenv("AI_API_KEY") or os.getenv("CLODEX_API_KEY"))
+    image_ready = bool(os.getenv("CLODEX_API_KEY") or os.getenv("AI_API_KEY"))
+    return {
+        "version": app.version,
+        "model": MODEL,
+        "modules": [
+            {"id": "chat", "name": "AI-чат", "available": ai_ready, "type": "core"},
+            {"id": "web-reader", "name": "Чтение публичных ссылок", "available": True, "type": "built-in"},
+            {"id": "image-generation", "name": "Генерация изображений", "available": image_ready, "type": "provider"},
+            {"id": "github", "name": "GitHub", "available": bool(github.get("token") and github.get("repo")), "type": "integration", "repo": github.get("repo") if github.get("token") else None},
+            {"id": "speech-input", "name": "Голосовой ввод", "available": "browser", "type": "device"},
+            {"id": "speech-output", "name": "Озвучивание ответов", "available": "browser", "type": "device"}
+        ]
     }
 
 
@@ -718,18 +738,22 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 def _validate_public_url(raw_url: str):
-    parsed = urlsplit(raw_url.strip())
+    try:
+        parsed = urlsplit(raw_url.strip())
+        port = parsed.port
+    except ValueError:
+        raise HTTPException(400, "Некорректный адрес или номер порта.")
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise HTTPException(400, "Нужна публичная ссылка http:// или https://.")
     if parsed.username or parsed.password:
         raise HTTPException(400, "Ссылки с логином и паролем запрещены.")
-    if parsed.port not in (None, 80, 443):
+    if port not in (None, 80, 443):
         raise HTTPException(400, "Разрешены только стандартные порты 80 и 443.")
     host = parsed.hostname.rstrip(".")
     if host.lower() in ("localhost",) or host.lower().endswith((".localhost", ".local", ".internal")):
         raise HTTPException(400, "Локальные адреса недоступны.")
     try:
-        addresses = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+        addresses = socket.getaddrinfo(host, port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
         ips = {item[4][0].split("%")[0] for item in addresses}
         if not ips or any(not ipaddress.ip_address(ip).is_global for ip in ips):
             raise HTTPException(400, "Ссылка должна вести на публичный интернет-адрес.")
