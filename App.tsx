@@ -445,7 +445,7 @@ export default function App() {
         try {
 
             let modelHistory = history;
-            const linkMatch = clean.match(/https?:\\/\\/[^\\s<>"']+/i);
+            const linkMatch = clean.match(/https?:\/\/[^\s<>"']+/i);
             if (linkMatch) {
                 setNotice('Читаю ссылку перед ответом…');
                 try {
@@ -457,7 +457,7 @@ export default function App() {
                         ...history.slice(0, -1),
                         {
                             ...userMessage,
-                            content: clean + '\\n\\nСодержимое страницы «' + pageData.title + '» (' + pageData.url + '):\\n' + pageData.content
+                            content: clean + '\n\nСодержимое страницы «' + pageData.title + '» (' + pageData.url + '):\n' + pageData.content
                         }
                     ];
                     setNotice('Страница прочитана — Штурман учитывает её содержимое.');
