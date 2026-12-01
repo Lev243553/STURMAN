@@ -47,6 +47,7 @@ import {
 } from 'lucide-react';
 
 import Studio from './Studio';
+import ChessPage from './Chess';
 
 
 type Msg = {
@@ -163,7 +164,7 @@ export default function App() {
     // PAGES
     // --------------------------------------------------
 
-    const [page, setPage] = useState<'home' | 'chat' | 'images' | 'plugins' | 'settings' | 'notes' | 'tools' | 'web' | 'studio'>('home');
+    const [page, setPage] = useState<'home' | 'chat' | 'images' | 'plugins' | 'settings' | 'notes' | 'tools' | 'web' | 'studio' | 'chess'>('home');
     const [commandOpen, setCommandOpen] = useState(false);
     const [notes, setNotes] = useState<{id:string;title:string;body:string;updated:number}[]>(() => { try { return JSON.parse(localStorage.getItem('shturman.notes.v1') || '[]'); } catch { return []; } });
     const [noteTitle, setNoteTitle] = useState('');
@@ -1081,6 +1082,10 @@ export default function App() {
                         <Layers3 /> Рабочий центр
                     </button>
 
+                    <button className={page === 'chess' ? 'active' : ''} onClick={() => {setPage('chess');setSidebar(false);}}>
+                        <span style={{fontSize:18,lineHeight:1}}>♟</span> Шахматы
+                    </button>
+
                     <button
                         className={page === 'chat' ? 'active' : ''}
                         onClick={() => setPage('chat')}
@@ -1322,6 +1327,8 @@ export default function App() {
                 )}
 
                 {page === 'studio' && <Studio onUsePrompt={(text) => { setInput(text); setPage('chat'); setTimeout(() => inputRef.current?.focus(), 100); }} />}
+
+                {page === 'chess' && <ChessPage />}
 
                 {/* CHAT */}
 
