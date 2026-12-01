@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { Chess, type Square, type Move } from 'chess.js';
-import { api } from './chessApi';
 import './chess.css';
 
 const glyph: Record<string,string> = {
@@ -62,14 +61,19 @@ export default function ChessPage() {
     if(game.turn()!=='w' || game.isGameOver() || busy) return;
     const piece = game.get(square);
     if(selected && targets.includes(square)) {
-      if(applyMove(selected,square)) {
-        const after = new Chess(game.fen());
-        // use the updated FEN captured from the newly applied position
-        const played = new Chess(game.fen()); 
-        window.setTimeout(() => computerMove(new Chess((window as any).__shturmanChessFen || played.fen())), 280);
-        (window as any).__shturmanChessFen = (new Chess(game.fen())).fen();
+      try {
+        const next = new Chess(game.fen());
+        const move = next.move({from:selected,to:square,promotion:'q'});
+        if(!move) return;
+        setGame(next); setLastMove(move); setSelected(null);
+        setHistory(h=>[...h,move.san]); announce(move);
+        if(next.isGameOver()) {
+          setComment(next.isCheckmate() ? 'Мат! Партия завершена.' : 'Партия завершена вничью.');
+        } else {
+          window.setTimeout(() => computerMove(new Chess(next.fen())), 280);
+        }
         return;
-      }
+      } catch { setSelected(null); return; }
     }
     setSelected(piece?.color==='w' ? square : null);
   }
