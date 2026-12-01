@@ -444,6 +444,28 @@ export default function App() {
 
         try {
 
+            let modelHistory = history;
+            const linkMatch = clean.match(/https?:\\/\\/[^\\s<>"']+/i);
+            if (linkMatch) {
+                setNotice('Читаю ссылку перед ответом…');
+                try {
+                    const pageData = await api('/api/read-url', {
+                        method: 'POST',
+                        body: JSON.stringify({url: linkMatch[0].replace(/[),.!?]+$/, '')})
+                    });
+                    modelHistory = [
+                        ...history.slice(0, -1),
+                        {
+                            ...userMessage,
+                            content: clean + '\\n\\nСодержимое страницы «' + pageData.title + '» (' + pageData.url + '):\\n' + pageData.content
+                        }
+                    ];
+                    setNotice('Страница прочитана — Штурман учитывает её содержимое.');
+                } catch (linkError) {
+                    setNotice(linkError instanceof Error ? 'Не удалось прочитать ссылку: ' + linkError.message : 'Не удалось прочитать ссылку.');
+                }
+            }
+
             const response = await fetch(
                 `${API}/api/chat`,
                 {
@@ -456,7 +478,7 @@ export default function App() {
                     signal: controller.signal,
 
                     body: JSON.stringify({
-                        messages: history.map(
+                        messages: modelHistory.map(
                             ({ role, content }) => ({
                                 role,
                                 content
