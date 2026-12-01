@@ -181,6 +181,7 @@ export default function App() {
     const [prBody, setPrBody] = useState('Изменения подготовлены в Штурмане.');
     const [prBranch, setPrBranch] = useState('shturman/feature-update');
     const [ghWorkingBranch, setGhWorkingBranch] = useState('');
+    const [capabilities, setCapabilities] = useState<any[]>([]);
 
 
     // --------------------------------------------------
@@ -245,6 +246,7 @@ export default function App() {
 
 
     useEffect(() => { localStorage.setItem('shturman.notes.v1', JSON.stringify(notes)); }, [notes]);
+    useEffect(() => { api('/api/capabilities').then(result => setCapabilities(result.modules || [])).catch(() => setCapabilities([])); }, []);
     useEffect(() => { const saved = localStorage.getItem('shturman.theme'); if (saved) setDark(saved !== 'light'); }, []);
     useEffect(() => { localStorage.setItem('shturman.theme', dark ? 'dark' : 'light'); }, [dark]);
     useEffect(() => {
@@ -1809,6 +1811,16 @@ export default function App() {
 
                         </div>
 
+
+                        <div className="capability-grid">
+                            {capabilities.map((item: any) => (
+                                <article className="capability-card" key={item.id}>
+                                    <span className={`capability-dot ${item.available === true ? 'ready' : item.available === 'browser' ? 'device' : ''}`} />
+                                    <div><b>{item.name}</b><small>{item.available === true ? 'Доступен' : item.available === 'browser' ? 'Зависит от устройства' : 'Требуется настройка'}</small></div>
+                                </article>
+                            ))}
+                            {!capabilities.length && <div className="capability-card"><span className="capability-dot"/><div><b>Проверка модулей</b><small>Backend пока не ответил на запрос статуса</small></div></div>}
+                        </div>
 
                         <div className="glass-card plugin-card">
 
