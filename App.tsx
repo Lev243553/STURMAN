@@ -916,7 +916,7 @@ export default function App() {
         if (!ghConnected || ghBusy) return;
         setGhBusy(true);
         try {
-            const result = await api('/api/github/branch', {method:'POST', body:JSON.stringify({title:prTitle,body:prBody,branch:ghWorkingBranch})});
+            const result = await api('/api/github/branch', {method:'POST', body:JSON.stringify({title:prTitle,body:prBody,branch:prBranch})});
             setGhWorkingBranch(result.branch);
             setNotice(`Рабочая ветка создана: ${result.branch}`);
             loadTree('', result.branch);
@@ -930,7 +930,7 @@ export default function App() {
         if (!ghWorkingBranch) { setNotice('Сначала создайте рабочую ветку.'); return; }
         setGhBusy(true);
         try {
-            const result = await api('/api/github/pull-request', {method:'POST', body:JSON.stringify({title:prTitle,body:prBody,branch:prBranch})});
+            const result = await api('/api/github/pull-request', {method:'POST', body:JSON.stringify({title:prTitle,body:prBody,branch:ghWorkingBranch})});
             setNotice(`Pull Request #${result.number} создан.`);
             if (result.url) window.open(result.url, '_blank', 'noopener,noreferrer');
         } catch (error) {
