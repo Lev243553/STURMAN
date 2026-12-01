@@ -89,17 +89,10 @@ class GithubConfig(BaseModel):
 
 
 class GithubWrite(BaseModel):
-    path: str = Field(
-        min_length=1,
-        max_length=500
-    )
-    content: str = Field(
-        max_length=1000000
-    )
-    message: str = Field(
-        min_length=1,
-        max_length=200
-    )
+    path: str = Field(min_length=1, max_length=500)
+    content: str = Field(max_length=1000000)
+    message: str = Field(min_length=1, max_length=200)
+    branch: str | None = Field(default=None, min_length=1, max_length=100)
 
 
 class ImageRequest(BaseModel):
@@ -508,11 +501,10 @@ def github_connect(config: GithubConfig):
 
 
 
-@app.post("/api/github/pull-request")
-def github_create_pull_request(payload: GithubPullRequest):
-    config = load_github()
+@app.post("/api/github/branch")
+def github_create_branch(payload: GithubPullRequest):
     repo_info = github_call("")
-    base = config.get("branch") or repo_info.get("default_branch", "main")
+    base = repo_info.get("default_branch", "main")
     branch = payload.branch.strip().replace(" ", "-")
     if not all(ch.isalnum() or ch in "-_/" for ch in branch) or branch.startswith("/") or ".." in branch:
         raise HTTPException(400, "Некорректное имя ветки.")
@@ -521,6 +513,17 @@ def github_create_pull_request(payload: GithubPullRequest):
         "ref": "refs/heads/" + branch,
         "sha": ref["object"]["sha"]
     })
+    return {"ok": True, "branch": branch, "base": base}
+
+
+@app.post("/api/github/pull-request")
+def github_create_pull_request(payload: GithubPullRequest):
+    repo_info = github_call("")
+    base = repo_info.get("default_branch", "main")
+    branch = payload.branch.strip().replace(" ", "-")
+    if not all(ch.isalnum() or ch in "-_/" for ch in branch) or branch.startswith("/") or ".." in branch:
+        raise HTTPException(400, "Некорректное имя ветки.")
+    github_call("git/ref/heads/" + branch)
     result = github_call("pulls", "POST", {
         "title": payload.title,
         "body": payload.body,
@@ -549,7 +552,7 @@ def github_disconnect():
 
 
 @app.get("/api/github/tree")
-def github_tree(path: str = ""):
+def github_tree(path: str = "", ref: str | None = None):
     config = load_github()
     repo = github_call("")
 
@@ -564,7 +567,8 @@ def github_tree(path: str = ""):
         else "contents"
     )
 
-    data = github_call(endpoint)
+    selected_ref = ref or branch
+    data = github_call(endpoint + "?ref=" + selected_ref)
 
     if isinstance(data, dict):
         data = [data]
@@ -592,9 +596,11 @@ def github_tree(path: str = ""):
 
 
 @app.get("/api/github/file")
-def github_read(path: str):
+def github_read(path: str, ref: str | None = None):
+    config = load_github()
+    selected_ref = ref or config.get("branch") or github_call("").get("default_branch", "main")
     item = github_call(
-        "contents/" + path.lstrip("/")
+        "contents/" + path.lstrip("/") + "?ref=" + selected_ref
     )
 
     if item.get("encoding") != "base64":
@@ -642,6 +648,10 @@ def github_write(payload: GithubWrite):
             payload.content.encode()
         ).decode()
     }
+    if payload.branch:
+        if not all(ch.isalnum() or ch in "-_/" for ch in payload.branch) or ".." in payload.branch:
+            raise HTTPException(400, "Некорректное имя ветки.")
+        body["branch"] = payload.branch
 
     if old.get("sha"):
         body["sha"] = old["sha"]
