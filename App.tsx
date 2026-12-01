@@ -445,13 +445,14 @@ export default function App() {
         try {
 
             let modelHistory = history;
-            const linkMatch = clean.match(/https?:\/\/[^\s<>"']+/i);
-            if (linkMatch) {
+            const linkCandidate = clean.split(' ').find(part => part.startsWith('https://') || part.startsWith('http://'));
+            const linkUrl = linkCandidate ? linkCandidate.replace(/[),.!?]+$/, '') : '';
+            if (linkUrl) {
                 setNotice('Читаю ссылку перед ответом…');
                 try {
                     const pageData = await api('/api/read-url', {
                         method: 'POST',
-                        body: JSON.stringify({url: linkMatch[0].replace(/[),.!?]+$/, '')})
+                        body: JSON.stringify({url: linkUrl})
                     });
                     modelHistory = [
                         ...history.slice(0, -1),
