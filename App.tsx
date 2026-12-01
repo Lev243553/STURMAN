@@ -27,6 +27,7 @@ import {
     Zap,
     Puzzle,
     Github,
+    GitBranch,
     ChevronRight,
     RefreshCw,
     Save,
@@ -722,14 +723,14 @@ export default function App() {
     }
 
 
-    async function loadTree(path = '') {
+    async function loadTree(path = '', selectedBranch = ghWorkingBranch) {
 
         setGhBusy(true);
 
         try {
 
             const result = await api(
-                `/api/github/tree?path=${encodeURIComponent(path)}&ref=${encodeURIComponent(ghWorkingBranch)}`
+                `/api/github/tree?path=${encodeURIComponent(path)}&ref=${encodeURIComponent(selectedBranch)}`
             );
 
             setGhItems(result.items || []);
@@ -918,7 +919,7 @@ export default function App() {
             const result = await api('/api/github/branch', {method:'POST', body:JSON.stringify({title:prTitle,body:prBody,branch:ghWorkingBranch})});
             setGhWorkingBranch(result.branch);
             setNotice(`Рабочая ветка создана: ${result.branch}`);
-            loadTree('');
+            loadTree('', result.branch);
         } catch (error) {
             setNotice(error instanceof Error ? error.message : 'Не удалось создать ветку.');
         } finally { setGhBusy(false); }
