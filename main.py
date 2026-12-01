@@ -13,7 +13,7 @@ from urllib.error import HTTPError, URLError
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, Response
 from openai import OpenAI
 from pydantic import BaseModel, Field
 
@@ -103,6 +103,10 @@ class ImageRequest(BaseModel):
     aspect_ratio: str = "1:1"
     quality: str = "high"
     resolution_tier: str = "4k"
+
+
+class ChessTTSRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1200)
 
 
 class ReadUrlRequest(BaseModel):
@@ -978,3 +982,36 @@ def generate_image(payload: ImageRequest):
             502,
             f"Ошибка генерации через Clodex: {error}"
         )
+
+# ============================================================
+# CHESS COMMENTATOR TTS (DeepInfra / Xiaomi MiMo)
+# ============================================================
+
+@app.post("/api/tts/chess")
+def chess_tts(payload: ChessTTSRequest):
+    token = os.getenv("DEEPINFRA_API_KEY")
+    if not token:
+        raise HTTPException(503, "Голосовой комментатор не настроен: добавьте DEEPINFRA_API_KEY в переменные окружения backend.")
+    body = json.dumps({
+        "model": os.getenv("DEEPINFRA_TTS_MODEL", "XiaomiMiMo/MiMo-V2.5-tts"),
+        "input": payload.text,
+        "voice": os.getenv("DEEPINFRA_TTS_VOICE", "default"),
+        "response_format": "mp3"
+    }).encode("utf-8")
+    request = Request(
+        os.getenv("DEEPINFRA_TTS_URL", "https://api.deepinfra.com/v1/openai/audio/speech"),
+        data=body,
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        method="POST"
+    )
+    try:
+        with urlopen(request, timeout=90) as response:
+            audio = response.read(12_000_000)
+            if not audio:
+                raise HTTPException(502, "Сервис озвучивания вернул пустой файл.")
+            return Response(content=audio, media_type=response.headers.get("Content-Type", "audio/mpeg"))
+    except HTTPError as error:
+        detail = error.read(1200).decode("utf-8", errors="replace")
+        raise HTTPException(502, f"Ошибка Xiaomi MiMo TTS: {detail[:500]}")
+    except (URLError, TimeoutError, OSError) as error:
+        raise HTTPException(502, f"Не удалось связаться с сервисом озвучивания: {error}")
