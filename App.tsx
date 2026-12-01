@@ -42,7 +42,8 @@ import {
     Keyboard,
     Bookmark,
     Play,
-    Command
+    Command,
+    Layers3
 } from 'lucide-react';
 
 import Studio from './Studio';
