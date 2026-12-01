@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight, BookOpen, CalendarClock, CheckCircle2, Circle, Download,
   FolderKanban, Layers3, ListTodo, Plus, Search, Sparkles, Target,
-  Trash2, Upload, X
+  Trash2, Upload
 } from 'lucide-react';
 import './studio.css';
 
@@ -57,7 +57,7 @@ export default function Studio({ onUsePrompt }: { onUsePrompt: (text: string) =>
   const visibleTasks = tasks.filter(task => filter === 'all' || (filter === 'open' ? !task.done : task.done))
     .filter(task => !query || task.title.toLowerCase().includes(query.toLowerCase()));
 
-  function addTask(event: React.FormEvent) {
+  function addTask(event: FormEvent) {
     event.preventDefault();
     if (!taskTitle.trim()) return;
     setTasks(prev => [{ id: id(), title: taskTitle.trim(), done: false, priority: taskPriority, due: taskDue, projectId: taskProject, created: Date.now() }, ...prev]);
@@ -66,7 +66,7 @@ export default function Studio({ onUsePrompt }: { onUsePrompt: (text: string) =>
     window.setTimeout(() => setNotice(''), 2200);
   }
 
-  function addProject(event: React.FormEvent) {
+  function addProject(event: FormEvent) {
     event.preventDefault();
     if (!projectName.trim()) return;
     const project: Project = { id: id(), name: projectName.trim(), description: projectDescription.trim(), color: ['violet', 'blue', 'mint', 'rose'][projects.length % 4], created: Date.now() };
