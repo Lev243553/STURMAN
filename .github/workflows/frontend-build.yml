@@ -21,3 +21,15 @@ jobs:
         run: npm ci
       - name: TypeScript and production build
         run: npm run build
+
+  backend-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check backend syntax
+        run: python -m py_compile main.py
