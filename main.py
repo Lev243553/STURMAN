@@ -633,7 +633,7 @@ def github_write(payload: GithubWrite):
 
     try:
         old = github_call(
-            "contents/" + path
+            "contents/" + path + ("?ref=" + payload.branch if payload.branch else "")
         )
 
     except HTTPException as error:
