@@ -57,3 +57,6 @@ button:active{transform:scale(.975)}
 .github-pr-fields label:last-child{grid-column:1/-1}
 .github-pr-fields textarea{min-height:95px;resize:vertical}
 @media(max-width:620px){.web-result-head{flex-direction:column}.web-result-head .secondary-btn{max-width:none;width:100%}.github-pr-fields{grid-template-columns:1fr}.github-pr-fields label:last-child{grid-column:auto}.web-reader-card>.primary-btn,.github-pr-card>.primary-btn{width:100%;max-width:none}}
+
+.github-pr-actions{display:flex;flex-wrap:wrap;gap:10px}.github-pr-actions .primary-btn{width:auto;margin:0}.github-pr-actions .secondary-btn{min-height:42px}
+@media(max-width:620px){.github-pr-actions{flex-direction:column}.github-pr-actions>*{width:100%;max-width:none}}
